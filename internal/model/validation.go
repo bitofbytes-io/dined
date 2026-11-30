@@ -62,14 +62,6 @@ func (in VisitInput) validateFields() error {
 	return nil
 }
 
-func ValidateVisitPhotoDataURI(raw string) (int, error) {
-	decoded, err := DecodeVisitPhotoDataURI(raw)
-	if err != nil {
-		return 0, err
-	}
-	return len(decoded), nil
-}
-
 func (in RestaurantInput) Validate() error {
 	if strings.TrimSpace(in.Name) == "" {
 		return errors.New("restaurant name is required")
