@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"testing"
 	"testing/fstest"
@@ -179,5 +180,39 @@ func TestApplyInterruptedSQLRollsBackAndReleasesLock(t *testing.T) {
 				t.Fatalf("retry versions = %v, want [1 2]", got)
 			}
 		})
+	}
+}
+
+// stalledUnlockLocker blocks SessionUnlock until its context ends, like a
+// pg_advisory_unlock query on an unresponsive connection.
+type stalledUnlockLocker struct {
+	lock.SessionLocker
+	unlockCtxErr chan error
+}
+
+func (l stalledUnlockLocker) SessionUnlock(ctx context.Context, _ *sql.Conn) error {
+	l.unlockCtxErr <- ctx.Err()
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestUnlockDeadlineBoundsDetachedCleanup(t *testing.T) {
+	started := make(chan error, 1)
+	locker := unlockDeadline{
+		SessionLocker: stalledUnlockLocker{unlockCtxErr: started},
+		timeout:       20 * time.Millisecond,
+	}
+	// Goose may hand cleanup an already-canceled caller context.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	start := time.Now()
+	if err := locker.SessionUnlock(ctx, nil); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("unlock error = %v, want %v", err, context.DeadlineExceeded)
+	}
+	if err := <-started; err != nil {
+		t.Fatalf("cleanup inherited caller cancellation: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("stalled unlock exceeded its budget: %v", elapsed)
 	}
 }
