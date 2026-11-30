@@ -3,63 +3,48 @@ package migrate
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"time"
 
 	"github.com/pressly/goose/v3/lock"
 )
 
-// migrationTimeouts separates the overall startup deadline from lock and cleanup limits.
-type migrationTimeouts struct {
-	total, lock, unlock time.Duration
-}
-
 // Keep these budgets aligned in Dined and Learnd and below the deployment's
 // 90-second healthcheck start period: connect 10s + migrate 60s + cleanup 5s.
-var startupTimeouts = migrationTimeouts{
-	total:  60 * time.Second,
-	lock:   30 * time.Second,
-	unlock: 5 * time.Second,
+const (
+	// startupTimeout bounds connection acquisition, lock waiting, SQL, and the
+	// final version check.
+	startupTimeout = 60 * time.Second
+	// lockTimeout bounds advisory-lock acquisition, including query time.
+	lockTimeout = 30 * time.Second
+	// unlockTimeout bounds the detached advisory unlock after Up returns.
+	unlockTimeout = 5 * time.Second
+	// lockRetries and unlockRetries only limit Goose's retries; lockTimeout and
+	// unlockTimeout bound each call as a whole. The startup context remains
+	// authoritative.
+	lockRetries   = 30
+	unlockRetries = 5
+)
+
+// sessionDeadlines bounds both advisory-lock calls. Goose waits one second
+// between failed attempts and each pg_try_advisory_lock query adds its own
+// time, so retry counts alone do not cap acquisition; a stalled query could
+// consume the rest of startupTimeout. SessionUnlock additionally runs on a
+// detached context, so neither the startup deadline nor retry limits stop a
+// pg_advisory_unlock query that never returns.
+type sessionDeadlines struct {
+	lock.SessionLocker
+	lockTimeout   time.Duration
+	unlockTimeout time.Duration
 }
 
-// deadlineLocker bounds Goose lock queries and its detached cleanup context.
-type deadlineLocker struct {
-	locker   lock.SessionLocker
-	timeouts migrationTimeouts
-}
-
-// SessionLock limits acquisition to the smaller of the startup and lock budgets.
-func (l deadlineLocker) SessionLock(ctx context.Context, conn *sql.Conn) error {
-	ctx, cancel := context.WithTimeout(ctx, l.timeouts.lock)
+func (l sessionDeadlines) SessionLock(ctx context.Context, conn *sql.Conn) error {
+	ctx, cancel := context.WithTimeout(ctx, l.lockTimeout)
 	defer cancel()
-	if err := l.locker.SessionLock(ctx, conn); err != nil {
-		if ctx.Err() != nil {
-			return fmt.Errorf("migration lock wait interrupted: %w", ctx.Err())
-		}
-		return err
-	}
-	return nil
+	return l.SessionLocker.SessionLock(ctx, conn)
 }
 
-// SessionUnlock allows cleanup after cancellation, but only for its own bounded budget.
-func (l deadlineLocker) SessionUnlock(ctx context.Context, conn *sql.Conn) error {
-	// Goose detaches its cleanup context. Add an explicit deadline so a failed
-	// unlock cannot extend startup by its default one-minute retry budget.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), l.timeouts.unlock)
+func (l sessionDeadlines) SessionUnlock(ctx context.Context, conn *sql.Conn) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), l.unlockTimeout)
 	defer cancel()
-	return l.locker.SessionUnlock(ctx, conn)
-}
-
-// retryCount rounds a budget up to one-second retry intervals, with at least
-// one retry as required by Goose. The context deadline remains authoritative;
-// rounding up prevents the retry limit from ending a fractional budget early.
-func retryCount(budget time.Duration) uint64 {
-	if budget <= 0 {
-		return 1
-	}
-	count := budget / time.Second
-	if budget%time.Second != 0 {
-		count++
-	}
-	return uint64(count)
+	return l.SessionLocker.SessionUnlock(ctx, conn)
 }
