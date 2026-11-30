@@ -202,7 +202,8 @@ func TestUnlockDeadlineBoundsDetachedCleanup(t *testing.T) {
 		SessionLocker: stalledUnlockLocker{unlockCtxErr: started},
 		timeout:       20 * time.Millisecond,
 	}
-	// Goose may hand cleanup an already-canceled caller context.
+	// Pass an already-canceled context to exercise the wrapper directly; Goose
+	// itself supplies a detached cleanup context.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	start := time.Now()
