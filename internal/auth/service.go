@@ -169,10 +169,6 @@ func (s *Service) ScheduleSessionCleanup(ctx context.Context, interval time.Dura
 	}
 }
 
-func (s *Service) SessionTTL() time.Duration {
-	return s.sessionTTL
-}
-
 func hashToken(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(sum[:])

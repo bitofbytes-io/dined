@@ -22,19 +22,6 @@ const (
 // Bound decoded-image memory across uploads, legacy reads, and backfill workers.
 var photoDecoders = make(chan struct{}, 2)
 
-// DecodeVisitPhotoDataURI checks compressed size and dimensions before allocating
-// a decoded image. It validates the full JPEG but preserves its exact input bytes.
-func DecodeVisitPhotoDataURI(raw string) ([]byte, error) {
-	photoDecoders <- struct{}{}
-	defer func() { <-photoDecoders }()
-	data, err := photoURIBytes(raw)
-	if err != nil {
-		return nil, err
-	}
-	_, err = decodePhoto(data)
-	return data, err
-}
-
 func photoURIBytes(raw string) ([]byte, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
