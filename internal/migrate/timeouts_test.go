@@ -183,37 +183,79 @@ func TestApplyInterruptedSQLRollsBackAndReleasesLock(t *testing.T) {
 	}
 }
 
-// stalledUnlockLocker blocks SessionUnlock until its context ends, like a
-// pg_advisory_unlock query on an unresponsive connection.
-type stalledUnlockLocker struct {
+// stalledLocker blocks SessionLock and SessionUnlock until their context ends,
+// like a pg_try_advisory_lock or pg_advisory_unlock query on an unresponsive
+// connection. It reports the context error visible when each call starts.
+type stalledLocker struct {
 	lock.SessionLocker
+	lockCtxErr   chan error
 	unlockCtxErr chan error
 }
 
-func (l stalledUnlockLocker) SessionUnlock(ctx context.Context, _ *sql.Conn) error {
+func (l stalledLocker) SessionLock(ctx context.Context, _ *sql.Conn) error {
+	l.lockCtxErr <- ctx.Err()
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func (l stalledLocker) SessionUnlock(ctx context.Context, _ *sql.Conn) error {
 	l.unlockCtxErr <- ctx.Err()
 	<-ctx.Done()
 	return ctx.Err()
 }
 
-func TestUnlockDeadlineBoundsDetachedCleanup(t *testing.T) {
+// callWithWatchdog runs call in a goroutine so a wrapper that loses its
+// deadline fails the test promptly instead of hanging until the test runner's
+// timeout.
+func callWithWatchdog(t *testing.T, call func() error) error {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() { done <- call() }()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(5 * time.Second):
+		t.Fatal("stalled call ignored its deadline")
+		return nil
+	}
+}
+
+func TestSessionDeadlinesBoundStalledLock(t *testing.T) {
 	started := make(chan error, 1)
-	locker := unlockDeadline{
-		SessionLocker: stalledUnlockLocker{unlockCtxErr: started},
-		timeout:       20 * time.Millisecond,
+	locker := sessionDeadlines{
+		SessionLocker: stalledLocker{lockCtxErr: started},
+		lockTimeout:   20 * time.Millisecond,
+		unlockTimeout: time.Minute,
+	}
+	// The startup context has no deadline of its own here, so only the wrapper
+	// can end the stalled acquisition.
+	err := callWithWatchdog(t, func() error { return locker.SessionLock(context.Background(), nil) })
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("lock error = %v, want %v", err, context.DeadlineExceeded)
+	}
+	if got := <-started; errors.Is(got, context.Canceled) {
+		t.Fatalf("lock context was canceled before the call started: %v", got)
+	}
+}
+
+func TestSessionDeadlinesBoundDetachedUnlock(t *testing.T) {
+	started := make(chan error, 1)
+	locker := sessionDeadlines{
+		SessionLocker: stalledLocker{unlockCtxErr: started},
+		lockTimeout:   time.Minute,
+		unlockTimeout: 20 * time.Millisecond,
 	}
 	// Pass an already-canceled context to exercise the wrapper directly; Goose
 	// itself supplies a detached cleanup context.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	start := time.Now()
-	if err := locker.SessionUnlock(ctx, nil); !errors.Is(err, context.DeadlineExceeded) {
+	err := callWithWatchdog(t, func() error { return locker.SessionUnlock(ctx, nil) })
+	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("unlock error = %v, want %v", err, context.DeadlineExceeded)
 	}
-	if err := <-started; err != nil {
-		t.Fatalf("cleanup inherited caller cancellation: %v", err)
-	}
-	if elapsed := time.Since(start); elapsed > time.Second {
-		t.Fatalf("stalled unlock exceeded its budget: %v", elapsed)
+	// Scheduling delay may expire the 20 ms deadline before the fake starts;
+	// only inherited cancellation is a failure.
+	if got := <-started; errors.Is(got, context.Canceled) {
+		t.Fatalf("cleanup inherited caller cancellation: %v", got)
 	}
 }
