@@ -2,7 +2,6 @@ package migrate
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"testing"
 	"testing/fstest"
@@ -11,10 +10,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pressly/goose/v3/lock"
 )
-
-func testApply(ctx context.Context, pool *pgxpool.Pool, fsys fstest.MapFS, timeouts migrationTimeouts) error {
-	return applyWithTimeouts(ctx, pool, fsys, timeouts)
-}
 
 func holdMigrationLock(t *testing.T, pool *pgxpool.Pool) func() {
 	t.Helper()
@@ -47,19 +42,17 @@ func holdMigrationLock(t *testing.T, pool *pgxpool.Pool) func() {
 }
 
 func TestApplyLockWaitIsBounded(t *testing.T) {
-	for _, mode := range []string{"lock deadline", "total deadline", "caller cancellation"} {
+	for _, mode := range []string{"total deadline", "caller cancellation"} {
 		t.Run(mode, func(t *testing.T) {
 			pool := postgresSchemaPool(t)()
 			release := holdMigrationLock(t, pool)
-			timeouts := migrationTimeouts{total: 3 * time.Second, lock: 3 * time.Second, unlock: time.Second}
+			timeout := 3 * time.Second
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			wantErr := context.DeadlineExceeded
 			switch mode {
-			case "lock deadline":
-				timeouts.lock = 150 * time.Millisecond
 			case "total deadline":
-				timeouts.total = 150 * time.Millisecond
+				timeout = 150 * time.Millisecond
 			case "caller cancellation":
 				wantErr = context.Canceled
 				timer := time.AfterFunc(150*time.Millisecond, cancel)
@@ -67,7 +60,7 @@ func TestApplyLockWaitIsBounded(t *testing.T) {
 			}
 			fsys := fstest.MapFS{"001_probe.sql": {Data: []byte("-- +goose Up\nCREATE TABLE deadline_probe (id INT);\n")}}
 			start := time.Now()
-			err := testApply(ctx, pool, fsys, timeouts)
+			err := applyWithTimeout(ctx, pool, fsys, timeout)
 			if !errors.Is(err, wantErr) {
 				t.Fatalf("apply error = %v, want %v", err, wantErr)
 			}
@@ -91,7 +84,7 @@ func TestApplyLockWaitIsBounded(t *testing.T) {
 				t.Fatal("lock waiter executed migration DDL")
 			}
 			release()
-			if err := testApply(context.Background(), pool, fsys, startupTimeouts); err != nil {
+			if err := applyWithTimeout(context.Background(), pool, fsys, startupTimeout); err != nil {
 				t.Fatalf("retry after releasing lock: %v", err)
 			}
 			if got := appliedVersions(t, pool); len(got) != 1 || got[0] != 1 {
@@ -106,24 +99,24 @@ func TestApplyInterruptedSQLRollsBackAndReleasesLock(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			pool := postgresSchemaPool(t)()
 			first := fstest.MapFS{"001_probe.sql": {Data: []byte("-- +goose Up\nCREATE TABLE deadline_probe (id INT);\n")}}
-			if err := testApply(context.Background(), pool, first, startupTimeouts); err != nil {
+			if err := applyWithTimeout(context.Background(), pool, first, startupTimeout); err != nil {
 				t.Fatal(err)
 			}
 			pending := fstest.MapFS{
 				"001_probe.sql": first["001_probe.sql"],
 				"002_slow.sql":  {Data: []byte("-- +goose Up\nALTER TABLE deadline_probe ADD COLUMN note TEXT;\nSELECT pg_sleep(10) /* migration_cancel_probe */;\n")},
 			}
-			timeouts := migrationTimeouts{total: 500 * time.Millisecond, lock: time.Second, unlock: time.Second}
+			timeout := 500 * time.Millisecond
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			wantErr := context.DeadlineExceeded
 			if mode == "caller cancellation" {
-				timeouts.total = 5 * time.Second
+				timeout = 5 * time.Second
 				wantErr = context.Canceled
 			}
 			done := make(chan error, 1)
 			start := time.Now()
-			go func() { done <- testApply(ctx, pool, pending, timeouts) }()
+			go func() { done <- applyWithTimeout(ctx, pool, pending, timeout) }()
 			// Observe the SQL in PostgreSQL so cancellation definitely interrupts the
 			// migration itself, after its ALTER TABLE and lock acquisition.
 			waitCtx, stopWait := context.WithTimeout(context.Background(), 3*time.Second)
@@ -179,66 +172,11 @@ func TestApplyInterruptedSQLRollsBackAndReleasesLock(t *testing.T) {
 			defer retryPool.Close()
 			retryCtx, stopRetry := context.WithTimeout(context.Background(), 3*time.Second)
 			defer stopRetry()
-			if err := testApply(retryCtx, retryPool, pending, startupTimeouts); err != nil {
+			if err := applyWithTimeout(retryCtx, retryPool, pending, startupTimeout); err != nil {
 				t.Fatalf("retry after interruption: %v", err)
 			}
 			if got := appliedVersions(t, pool); len(got) != 2 || got[1] != 2 {
 				t.Fatalf("retry versions = %v, want [1 2]", got)
-			}
-		})
-	}
-}
-
-type waitingLocker struct{ unlockStarted chan bool }
-
-func (l waitingLocker) SessionLock(ctx context.Context, _ *sql.Conn) error {
-	<-ctx.Done()
-	return ctx.Err()
-}
-func (l waitingLocker) SessionUnlock(ctx context.Context, _ *sql.Conn) error {
-	l.unlockStarted <- ctx.Err() == nil
-	<-ctx.Done()
-	return ctx.Err()
-}
-
-func TestLockerBoundsDetachedCleanup(t *testing.T) {
-	started := make(chan bool, 1)
-	locker := deadlineLocker{locker: waitingLocker{unlockStarted: started}, timeouts: migrationTimeouts{lock: 20 * time.Millisecond, unlock: 20 * time.Millisecond}}
-	if err := locker.SessionLock(context.Background(), nil); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("lock: %v", err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	start := time.Now()
-	if err := locker.SessionUnlock(ctx, nil); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("unlock: %v", err)
-	}
-	if !<-started {
-		t.Fatal("cleanup inherited caller cancellation")
-	}
-	if elapsed := time.Since(start); elapsed > time.Second {
-		t.Fatalf("cleanup exceeded budget: %v", elapsed)
-	}
-}
-
-func TestRetryCountFollowsTimeoutBudget(t *testing.T) {
-	for _, tc := range []struct {
-		name   string
-		budget time.Duration
-		want   uint64
-	}{
-		{"disabled", 0, 1},
-		{"expired", -time.Second, 1},
-		{"subsecond test budget", 150 * time.Millisecond, 1},
-		{"one interval", time.Second, 1},
-		{"fractional interval", 1100 * time.Millisecond, 2},
-		{"startup lock", startupTimeouts.lock, 30},
-		{"startup cleanup", startupTimeouts.unlock, 5},
-		{"larger future budget", 45 * time.Second, 45},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := retryCount(tc.budget); got != tc.want {
-				t.Fatalf("retryCount(%v) = %d, want %d", tc.budget, got, tc.want)
 			}
 		})
 	}

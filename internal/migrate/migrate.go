@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"time"
 
 	"github.com/bitofbytes-io/dined/migrations"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -23,15 +24,13 @@ func Apply(ctx context.Context, pool *pgxpool.Pool) error {
 }
 
 func apply(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS) error {
-	return applyWithTimeouts(ctx, pool, fsys, startupTimeouts)
+	return applyWithTimeout(ctx, pool, fsys, startupTimeout)
 }
 
-// applyWithTimeouts shares one startup deadline across all Goose work while
-// allowing regression tests to exercise expiry with short, isolated budgets.
-func applyWithTimeouts(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS, timeouts migrationTimeouts) (retErr error) {
-	// One deadline includes connection acquisition, lock waiting, SQL, and the
-	// final version check. Cleanup has a separate, bounded allowance.
-	ctx, cancel := context.WithTimeout(ctx, timeouts.total)
+// applyWithTimeout shares one startup deadline across all Goose work while
+// allowing regression tests to exercise expiry with a short, isolated budget.
+func applyWithTimeout(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS, timeout time.Duration) (retErr error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	defer func() {
 		if err := ctx.Err(); err != nil {
@@ -40,18 +39,17 @@ func applyWithTimeouts(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS, time
 		}
 	}()
 	locker, err := lock.NewPostgresSessionLocker(
-		lock.WithLockTimeout(1, retryCount(timeouts.lock)),
-		lock.WithUnlockTimeout(1, retryCount(timeouts.unlock)),
+		lock.WithLockTimeout(1, lockRetries),
+		lock.WithUnlockTimeout(1, unlockRetries),
 	)
 	if err != nil {
 		return fmt.Errorf("migrate: create session locker: %w", err)
 	}
-	boundedLocker := deadlineLocker{locker: locker, timeouts: timeouts}
 
 	db := stdlib.OpenDBFromPool(pool)
 	defer db.Close()
 
-	provider, err := goose.NewProvider(goose.DialectPostgres, db, fsys, goose.WithSessionLocker(boundedLocker))
+	provider, err := goose.NewProvider(goose.DialectPostgres, db, fsys, goose.WithSessionLocker(locker))
 	if err != nil {
 		return fmt.Errorf("migrate: create goose provider: %w", err)
 	}
