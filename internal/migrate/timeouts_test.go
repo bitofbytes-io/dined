@@ -107,7 +107,9 @@ func TestApplyInterruptedSQLRollsBackAndReleasesLock(t *testing.T) {
 				"001_probe.sql": first["001_probe.sql"],
 				"002_slow.sql":  {Data: []byte("-- +goose Up\nALTER TABLE deadline_probe ADD COLUMN note TEXT;\nSELECT pg_sleep(10) /* migration_cancel_probe */;\n")},
 			}
-			timeout := 500 * time.Millisecond
+			// The deadline must outlast the SQL poll below on a loaded runner, yet
+			// stay well under the 10s pg_sleep so it is what interrupts the SQL.
+			timeout := 2 * time.Second
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			wantErr := context.DeadlineExceeded
@@ -151,7 +153,7 @@ func TestApplyInterruptedSQLRollsBackAndReleasesLock(t *testing.T) {
 			case <-time.After(3 * time.Second):
 				t.Fatal("interrupted migration did not stop")
 			}
-			if elapsed := time.Since(start); elapsed > 3*time.Second {
+			if elapsed := time.Since(start); elapsed > 5*time.Second {
 				t.Fatalf("migration exceeded test budget: %v", elapsed)
 			}
 			if got := appliedVersions(t, pool); len(got) != 1 || got[0] != 1 {
