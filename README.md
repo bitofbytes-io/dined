@@ -18,6 +18,7 @@ http://localhost:4600/api/auth/google/callback
 ```
 
 Production callbacks must use HTTPS and exactly match `AUTH_GOOGLE_REDIRECT_URL`. Restrict the Maps key to the required APIs and the server environments that will use it.
+Set Maps API usage quotas and configure billing alerts in Google Cloud.
 
 ## Build the image
 
