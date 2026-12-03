@@ -22,6 +22,8 @@ github.com/chromedp/cdproto v0.160.11 h1:134kTJ9FCs3jqqH7GJnT2pPBaPdsaEhUwLzJJOo
 github.com/chromedp/cdproto v0.160.11/go.mod h1:h68JaIuFr9o3yiayxEYhBdvaxgYO3shDrPSYhNlyfu0=
 github.com/chromedp/cdproto v0.160.13 h1:Rg4JQnS4zDOkRGKeYo7sNx/U5+hkffHvlPzhjYEYXME=
 github.com/chromedp/cdproto v0.160.13/go.mod h1:h68JaIuFr9o3yiayxEYhBdvaxgYO3shDrPSYhNlyfu0=
+github.com/chromedp/cdproto v0.161.0 h1:KqjWqSGqkndQ5jZRsHTuIYoTuczP/i6gsWCD1QsQk5g=
+github.com/chromedp/cdproto v0.161.0/go.mod h1:h68JaIuFr9o3yiayxEYhBdvaxgYO3shDrPSYhNlyfu0=
 github.com/chromedp/chromedp v0.14.2 h1:r3b/WtwM50RsBZHMUm9fsNhhzRStTHrKdr2zmwbZSzM=
 github.com/chromedp/chromedp v0.14.2/go.mod h1:rHzAv60xDE7VNy/MYtTUrYreSc0ujt2O1/C3bzctYBo=
 github.com/chromedp/chromedp v0.22.1 h1:F/oRceu42iAJsPo3EBzbDWe7xDduOdIs11W3YjXm3iY=
@@ -32,6 +34,8 @@ github.com/chromedp/chromedp v0.24.0 h1:bARawUSS5gshTOsNbFz2YFJyjaQCt7IHcW6E2mqD
 github.com/chromedp/chromedp v0.24.0/go.mod h1:cz9BPo2oR1YBCu7e+KTdO+7uMvTTuEYh11fErlxdCuQ=
 github.com/chromedp/chromedp v0.24.2 h1:0hN2ipWO4aKdog1g9Hc1D1hq1YjPkBmAJnb+NJMiL60=
 github.com/chromedp/chromedp v0.24.2/go.mod h1:o9EBg6rB57R25JMXR6QMIHdik4D2hiMXM0bZae58RIk=
+github.com/chromedp/chromedp v0.24.3 h1:smQ7CE5N8XWZoj7YqRsZ+5fl0NoEImcwOuPi5Y5VkVQ=
+github.com/chromedp/chromedp v0.24.3/go.mod h1:o9EBg6rB57R25JMXR6QMIHdik4D2hiMXM0bZae58RIk=
 github.com/chromedp/sysutil v1.1.0 h1:PUFNv5EcprjqXZD9nJb9b/c9ibAbxiYo4exNWZyipwM=
 github.com/chromedp/sysutil v1.1.0/go.mod h1:WiThHUdltqCNKGc4gaU50XgYjwjYIhKWoHGPTUfWTJ8=
 github.com/coreos/go-oidc/v3 v3.18.0 h1:V9orjXynvu5wiC9SemFTWnG4F45v403aIcjWo0d41+A=
