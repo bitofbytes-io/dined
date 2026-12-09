@@ -62,6 +62,25 @@ func TestRouterWantToTryMapsLinkLookupRejectsForeignOrigin(t *testing.T) {
 	}
 }
 
+func TestRouterWantToTryMapsLinkLookupAllowsPostWithoutOriginHeaders(t *testing.T) {
+	router, token := newAuthenticatedTestRouter(t, repository.NewMemoryStore())
+	req := httptest.NewRequest(http.MethodPost, "/want-to-try/link", strings.NewReader(url.Values{"maps_url": {"https://maps.app.goo.gl/abc123"}}.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(&http.Cookie{Name: middleware.CookieName, Value: token})
+	rec := httptest.NewRecorder()
+
+	router.ServeHTTP(rec, req)
+
+	// Neither Origin nor Sec-Fetch-Site is sent, so the request is not cross-origin and must
+	// reach the handler, which then reports that the test router has no Places key.
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusServiceUnavailable)
+	}
+	if body := rec.Body.String(); !strings.Contains(body, "Google Places is not configured") {
+		t.Fatalf("want the handler's error, got:\n%s", body)
+	}
+}
+
 func TestRouterWantToTryMapsLinkErrorKeepsThePastedLink(t *testing.T) {
 	router, token := newAuthenticatedTestRouter(t, repository.NewMemoryStore())
 	link := "https://maps.app.goo.gl/abc123"
