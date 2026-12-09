@@ -29,6 +29,8 @@ func postLinkWithSession(router http.Handler, token, link string, sameOrigin boo
 	req.AddCookie(&http.Cookie{Name: middleware.CookieName, Value: token})
 	if sameOrigin {
 		setSameOrigin(req)
+	} else {
+		req.Header.Set("Sec-Fetch-Site", "cross-site")
 	}
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
