@@ -1,10 +1,11 @@
+//go:build linux
+
 package apptime
 
 import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -15,9 +16,6 @@ import (
 // image: no /usr/share/zoneinfo, no GOROOT. Loading America/New_York there only
 // works through the embedded time/tzdata.
 func TestEmbeddedTimezoneFallbackWithoutSystemZoneinfo(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("chroot smoke test needs linux")
-	}
 	goBin, err := exec.LookPath("go")
 	if err != nil {
 		t.Skipf("go toolchain not found: %v", err)
@@ -48,7 +46,7 @@ func TestEmbeddedTimezoneFallbackWithoutSystemZoneinfo(t *testing.T) {
 	}
 	out, err := run.CombinedOutput()
 	if err != nil {
-		if os.Geteuid() != 0 && strings.Contains(err.Error(), "operation not permitted") {
+		if strings.Contains(err.Error(), "operation not permitted") {
 			t.Skipf("cannot create a user namespace to chroot: %v", err)
 		}
 		t.Fatalf("run tzsmoke in chroot: %v\n%s", err, out)
