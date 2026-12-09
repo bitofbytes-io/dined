@@ -1,6 +1,11 @@
 package apptime
 
-import "time"
+import (
+	"fmt"
+	"time"
+	// Embed the IANA database so America/New_York resolves in images without tzdata.
+	_ "time/tzdata"
+)
 
 const datetimeLocalLayout = "2006-01-02T15:04"
 
@@ -27,8 +32,8 @@ func YearBounds(year int) (time.Time, time.Time) {
 
 func loadEasternLocation() *time.Location {
 	location, err := time.LoadLocation("America/New_York")
-	if err == nil {
-		return location
+	if err != nil {
+		panic(fmt.Sprintf("apptime: load America/New_York: %v", err))
 	}
-	return time.FixedZone("EST", -5*60*60)
+	return location
 }
