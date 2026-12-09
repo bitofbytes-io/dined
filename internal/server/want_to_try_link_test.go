@@ -71,8 +71,8 @@ func TestRouterWantToTryMapsLinkLookupAllowsPostWithoutOriginHeaders(t *testing.
 
 	router.ServeHTTP(rec, req)
 
-	// Neither Origin nor Sec-Fetch-Site is sent, so the request is not cross-origin and must
-	// reach the handler, which then reports that the test router has no Places key.
+	// The cross-origin middleware allows the POST when both Origin and Sec-Fetch-Site are absent.
+	// The handler then reports that the test router has no Places key.
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusServiceUnavailable)
 	}
