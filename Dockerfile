@@ -18,7 +18,6 @@ RUN apk add --no-cache ca-certificates wget
 COPY --from=builder /out/dined ./dined
 COPY --from=builder /out/photo-storage ./photo-storage
 COPY --from=builder /src/static ./static
-COPY migrations ./migrations
 
 RUN addgroup -S dined \
     && adduser -S -G dined dined \
