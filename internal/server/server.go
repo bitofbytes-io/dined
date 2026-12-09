@@ -42,7 +42,7 @@ func (s *Server) Router() http.Handler {
 	r.Use(metrics.Middleware)
 	r.Use(middleware.SecurityHeaders(s.cfg.SecureCookies))
 	r.Use(chimw.Recoverer)
-	r.Use(middleware.SameOrigin)
+	r.Use(http.NewCrossOriginProtection().Handler)
 
 	static := http.FileServer(http.Dir("static"))
 	r.Handle("/static/*", http.StripPrefix("/static/", revalidateModules(static)))
