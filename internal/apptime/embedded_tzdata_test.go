@@ -3,6 +3,7 @@
 package apptime
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -46,7 +47,7 @@ func TestEmbeddedTimezoneFallbackWithoutSystemZoneinfo(t *testing.T) {
 	}
 	out, err := run.CombinedOutput()
 	if err != nil {
-		if strings.Contains(err.Error(), "operation not permitted") {
+		if errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EINVAL) {
 			t.Skipf("cannot create a user namespace to chroot: %v", err)
 		}
 		t.Fatalf("run tzsmoke in chroot: %v\n%s", err, out)
