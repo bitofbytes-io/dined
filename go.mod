@@ -3,7 +3,7 @@ module github.com/bitofbytes-io/dined
 go 1.26.12
 
 require (
-	github.com/chromedp/cdproto v0.161.5
+	github.com/chromedp/cdproto v0.161.6
 	github.com/chromedp/chromedp v0.24.8
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/go-chi/chi/v5 v5.5.0
