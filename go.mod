@@ -1,6 +1,6 @@
 module github.com/bitofbytes-io/dined
 
-go 1.26.12
+go 1.27.5
 
 require (
 	github.com/chromedp/cdproto v0.161.6
