@@ -323,15 +323,20 @@ func (h *Handler) addWantToTryLogPrefill(r *http.Request, data *ui.PageData) err
 		return err
 	}
 	data.WantToTryItem = item
+	data.PrefillPickerID = ui.EverybodyPickerValue
+	if item.SuggestedBy != nil {
+		data.PrefillPickerID = item.SuggestedBy.ID.String()
+	}
+	// A Google place picked on the form (Find on Google) stands in for the
+	// item's restaurant, so its details are kept.
+	if strings.TrimSpace(r.FormValue("google_place_id")) != "" {
+		return nil
+	}
 	data.PrefillRestaurantID = item.Restaurant.ID.String()
 	data.PrefillName = item.Restaurant.Name
 	data.PrefillAddress = valueOrEmpty(item.Restaurant.Address)
 	data.PrefillCity = valueOrEmpty(item.Restaurant.City)
 	data.PrefillCategory = valueOrEmpty(item.Restaurant.Category)
-	data.PrefillPickerID = ui.EverybodyPickerValue
-	if item.SuggestedBy != nil {
-		data.PrefillPickerID = item.SuggestedBy.ID.String()
-	}
 	if item.Restaurant.GooglePriceLevel != nil {
 		data.PrefillPriceLevel = *item.Restaurant.GooglePriceLevel
 	}

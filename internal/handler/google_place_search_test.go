@@ -126,6 +126,14 @@ func TestLogPageKeepsWantToTryItemThroughGoogleSearch(t *testing.T) {
 	if !strings.Contains(html.UnescapeString(body), "&want_to_try="+itemID.String()+`">Use this place`) {
 		t.Fatalf("Use this place link dropped the Want to Try item:\n%s", body)
 	}
+
+	// Opened from that link, the form shows the chosen place, not the item's restaurant.
+	body = getPage(h.LogPage, "/log?want_to_try="+itemID.String()+"&restaurant_name=Bull+City+Ramen&google_place_id=ramen-1").Body.String()
+	for _, want := range []string{`name="restaurant_name" list="restaurant-options" placeholder="Search or add restaurant" value="Bull City Ramen"`, `name="google_place_id" placeholder="Optional" value="ramen-1"`, `name="want_to_try" value="` + itemID.String() + `"`, `name="restaurant_id" value=""`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("log form missing %q:\n%s", want, body)
+		}
+	}
 }
 
 func TestLogPageMapsLinkReloadsPrefilledForm(t *testing.T) {
