@@ -16,6 +16,7 @@ import (
 	"github.com/bitofbytes-io/dined/internal/model"
 	"github.com/bitofbytes-io/dined/internal/places"
 	"github.com/bitofbytes-io/dined/internal/repository"
+	"github.com/bitofbytes-io/dined/internal/ui"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 )
@@ -282,6 +283,60 @@ func TestLogLookupFailuresStillRenderTheDraft(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLogLookupOverlongSearchRendersTheDraftWithTheError(t *testing.T) {
+	long := strings.Repeat("a", maxPlacesQueryLength+1)
+	for _, field := range []string{"place_q", "place_near"} {
+		t.Run(field, func(t *testing.T) {
+			store := repository.NewMemoryStore()
+			draft, ratingField := logDraft(t, store)
+			draft.Set(field, long)
+			draft.Set("lookup", lookupSearchValue)
+			fake := &fakeGooglePlacesClient{configured: true}
+
+			rec := postLogLookup(New(nil, store, fake, nil, nil), "/log/lookup", draft)
+
+			body := rec.Body.String()
+			if rec.Code != http.StatusOK || !strings.Contains(body, placeSearchTooLongMessage) || !strings.Contains(body, "Save Dine") {
+				t.Fatalf("status = %d, want the log page with %q:\n%s", rec.Code, placeSearchTooLongMessage, body)
+			}
+			assertLogFormValues(t, body, map[string]string{ratingField: "8.5", "notes": "Great broth, slow service", "restaurant_name": "Typed Name", field: long})
+			if len(fake.textQueries) != 0 {
+				t.Fatalf("text queries = %v, want none", fake.textQueries)
+			}
+		})
+	}
+}
+
+func TestLogLookupOnlyChecksTheFieldsOfTheButtonPressed(t *testing.T) {
+	long := strings.Repeat("a", maxPlacesQueryLength+1)
+	store := repository.NewMemoryStore()
+	draft, ratingField := logDraft(t, store)
+	draft.Set("place_q", long)
+	draft.Set("maps_url", "https://example.com/maps/place/x")
+	draft.Set("lookup", lookupLinkValue)
+
+	rec := postLogLookup(New(nil, store, &fakeGooglePlacesClient{configured: true}, nil, nil), "/log/lookup", draft)
+
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK || strings.Contains(body, placeSearchTooLongMessage) || !strings.Contains(body, strings.ReplaceAll(notMapsLinkMessage, "'", "&#39;")) {
+		t.Fatalf("status = %d, want the link lookup to answer %q:\n%s", rec.Code, notMapsLinkMessage, body)
+	}
+	assertLogFormValues(t, body, map[string]string{ratingField: "8.5", "restaurant_name": "Typed Name"})
+
+	// Choosing a place is not a search, so a leftover overlong field does not block it either.
+	chosen := ramenPlace("ramen-1", "Bull City Ramen")
+	pick := draft
+	pick.Set("lookup", "")
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, ui.LogUsePlacePath(chosen), strings.NewReader(pick.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec = httptest.NewRecorder()
+	New(nil, store, &fakeGooglePlacesClient{configured: true}, nil, nil).LogLookup(rec, req)
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), placeSearchTooLongMessage) {
+		t.Fatalf("status = %d, want the chosen place to load:\n%s", rec.Code, rec.Body.String())
+	}
+	assertLogFormValues(t, rec.Body.String(), map[string]string{"restaurant_name": "Bull City Ramen", "google_place_id": "ramen-1", ratingField: "8.5"})
 }
 
 func TestPlaceSearchForLookupFollowsTheButtonPressed(t *testing.T) {

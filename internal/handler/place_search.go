@@ -24,8 +24,9 @@ const (
 	lookupSearchValue = "search"
 	lookupLinkValue   = "link"
 
-	placeSearchFailedMessage = "Google search failed. Try again in a moment."
-	placeSearchEmptyMessage  = "No Google places found. Try a different name or area."
+	placeSearchTooLongMessage = "That Google search is too long. Shorten the name or area and try again."
+	placeSearchFailedMessage  = "Google search failed. Try again in a moment."
+	placeSearchEmptyMessage   = "No Google places found. Try a different name or area."
 )
 
 // placeSearch is a submitted "Find on Google" form: a place name and area to
@@ -72,6 +73,20 @@ func readPlaceSearchValues(w http.ResponseWriter, query url.Values) (placeSearch
 		return placeSearch{}, false
 	}
 	return placeSearch{Query: q, Near: near, Link: strings.TrimSpace(query.Get(mapsLinkParam))}, true
+}
+
+// readLookupSearch reads the "Find on Google" fields of the log form. typed is
+// everything entered, so the fields can be shown again; active is what the
+// pressed button searches by. Only active is length-checked, so a leftover
+// field of the other lookup, or of choosing a place, never blocks the button.
+func readLookupSearch(values url.Values) (typed, active placeSearch, withinLimit bool) {
+	typed = placeSearch{
+		Query: strings.TrimSpace(values.Get(placeQueryParam)),
+		Near:  strings.TrimSpace(values.Get(placeNearParam)),
+		Link:  strings.TrimSpace(values.Get(mapsLinkParam)),
+	}
+	active = typed.forLookup(values.Get(lookupParam))
+	return typed, active, len(active.Query) <= maxPlacesQueryLength && len(active.Near) <= maxPlacesQueryLength
 }
 
 // findGooglePlaces runs a submitted search: the place a pasted link names, else

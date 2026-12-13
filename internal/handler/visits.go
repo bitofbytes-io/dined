@@ -148,10 +148,7 @@ func (h *Handler) LogLookup(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid form", http.StatusBadRequest)
 		return
 	}
-	search, ok := readPlaceSearchValues(w, r.PostForm)
-	if !ok {
-		return
-	}
+	typed, search, withinLimit := readLookupSearch(r.PostForm)
 	data, err := h.logData(r)
 	if err != nil {
 		h.error(w, "log lookup", err)
@@ -163,8 +160,11 @@ func (h *Handler) LogLookup(w http.ResponseWriter, r *http.Request) {
 	case chosen.Get("google_place_id") != "":
 		overlayLogPlace(&data, chosen)
 		data.PrefillRestaurantID = ""
+	case !withinLimit:
+		data.PlaceQuery, data.PlaceNear, data.MapsLink = typed.Query, typed.Near, typed.Link
+		data.Error = placeSearchTooLongMessage
 	case data.PlacesConfigured:
-		h.addLogLookup(&data, r, search.forLookup(r.PostFormValue(lookupParam)))
+		h.addLogLookup(&data, r, search)
 	}
 	h.render(w, "log", r, data)
 }
