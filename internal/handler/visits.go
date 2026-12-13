@@ -114,9 +114,18 @@ func dinesPage(value string) (int, bool) {
 }
 
 func (h *Handler) LogPage(w http.ResponseWriter, r *http.Request) {
+	search, ok := readPlaceSearch(w, r)
+	if !ok {
+		return
+	}
 	data, err := h.logData(r)
 	if err != nil {
 		h.error(w, "log page", err)
+		return
+	}
+	// A pasted Maps link that resolves reloads the form filled in with its place.
+	if target := h.addPlaceSearch(&data, r, search, logPlaceRedirect(r.URL.Query().Get("want_to_try"))); target != "" {
+		http.Redirect(w, r, target, http.StatusSeeOther)
 		return
 	}
 	h.render(w, "log", r, data)
@@ -278,6 +287,7 @@ func (h *Handler) logData(r *http.Request) (ui.PageData, error) {
 		PrefillPriceLevel:       prefillPrice,
 		PrefillPickerID:         ui.EverybodyPickerValue,
 		PrefillRestaurantID:     r.URL.Query().Get("restaurant_id"),
+		PlacesConfigured:        h.placesConfigured(),
 	}
 	return data, h.addWantToTryLogPrefill(r, &data)
 }

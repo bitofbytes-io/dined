@@ -2931,3 +2931,42 @@ fieldset {
   .spin-card { padding: 1.1rem 1rem; }
   .spin-card h2 { font-size: 1.65rem; }
 }
+
+/* "Find on Google" on /log and "Link to Google place" on the restaurant edit
+   page: a ticket next to the form with a search, a pasted link, and results. */
+.place-finder {
+  width: 100%;
+  max-width: 82rem;
+  padding-top: 1.8rem;
+}
+.place-finder + .console-pad { margin-top: 1.1rem; }
+.console-pad + .place-finder { margin-top: 1.1rem; }
+.place-finder h2, .place-finder summary {
+  margin: 0;
+  color: var(--night);
+  font-family: var(--condensed);
+  font-size: 1.25rem;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+.place-finder summary { cursor: pointer; }
+.place-finder-help { margin: .35rem 0 0; color: var(--ink-soft); }
+.place-finder-form {
+  display: flex;
+  gap: .6rem;
+  margin-top: .8rem;
+}
+.place-finder-form input {
+  flex: 1 1 0;
+  min-width: 0;
+  text-transform: none;
+}
+.place-finder-form button { flex: 0 0 auto; }
+.place-finder .empty { margin: .8rem 0 0; }
+.place-finder .restaurant-list { margin-top: 1rem; }
+.search-row input[name="near"] { flex: 0 1 16rem; }
+
+@media (max-width: 680px) {
+  .place-finder-form { flex-direction: column; }
+  .place-finder-form button { width: 100%; }
+}

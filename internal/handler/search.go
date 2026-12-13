@@ -13,15 +13,26 @@ import (
 
 const maxPlacesQueryLength = 160
 
-func searchRedirect(q string) string {
-	if q == "" {
+func searchRedirect(q, near string) string {
+	query := url.Values{}
+	if q != "" {
+		query.Set("q", q)
+	}
+	if near != "" {
+		query.Set("near", near)
+	}
+	if len(query) == 0 {
 		return "/search"
 	}
-	return "/search?q=" + url.QueryEscape(q)
+	return "/search?" + query.Encode()
 }
 
 func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 	q, ok := boundedSearchParam(w, r.URL.Query().Get("q"), "query")
+	if !ok {
+		return
+	}
+	near, ok := boundedSearchParam(w, r.URL.Query().Get("near"), "near")
 	if !ok {
 		return
 	}
@@ -37,12 +48,12 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 	}
 	var found []places.Place
 	if q != "" && h.placesConfigured() {
-		found, err = h.places.TextSearch(r.Context(), q)
+		found, err = h.places.TextSearch(r.Context(), nearbyTextQuery(q, near))
 		if err != nil {
 			slog.Warn("places search failed", "error", err)
 		}
 	}
-	data := ui.PageData{Title: "Search", Query: q, SearchResults: results, Places: found}
+	data := ui.PageData{Title: "Search", Query: q, LocationQuery: near, SearchResults: results, Places: found}
 	if len(found) > 0 {
 		h.addWantToTrySheet(r, &data)
 	}
