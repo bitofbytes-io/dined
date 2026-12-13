@@ -3,6 +3,7 @@ package model
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -41,6 +42,11 @@ func (r Restaurant) IsClosed() bool {
 	return r.ClosedAt != nil
 }
 
+// HasGooglePlace reports whether the restaurant is linked to a Google place.
+func (r Restaurant) HasGooglePlace() bool {
+	return r.GooglePlaceID != nil && strings.TrimSpace(*r.GooglePlaceID) != ""
+}
+
 type RestaurantMapPoint struct {
 	RestaurantID    uuid.UUID
 	Name            string
@@ -58,6 +64,16 @@ type GoogleRestaurantMetadata struct {
 	GoogleRating     *float64
 	GooglePriceLevel *int
 	Category         string
+}
+
+// GooglePlaceLink is a Google place to link a restaurant to. Name, Address,
+// City and Metadata are Google's values; empty ones leave the restaurant's own.
+type GooglePlaceLink struct {
+	PlaceID  string
+	Name     string
+	Address  string
+	City     string
+	Metadata GoogleRestaurantMetadata
 }
 
 // MinAggregateRaters is how many people must rate a visit before its ratings
