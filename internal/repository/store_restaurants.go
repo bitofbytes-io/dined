@@ -18,28 +18,30 @@ const googlePlaceIDIndex = "idx_restaurants_google_place_id"
 
 // Restaurants lists up to 50 saved restaurants by name. A non-empty q keeps the
 // ones whose name, address, city, category or a tag on any of their visits
-// contains it, ignoring case.
+// contains it, ignoring case. The text is matched literally, so % and _ are
+// not wildcards.
 func (s *Store) Restaurants(ctx context.Context, q string) ([]model.Restaurant, error) {
 	query := `
 		SELECT id, name, address, city, latitude, longitude, phone, website, google_place_id,
 		       google_rating, google_price_level, category, is_chain, closed_at, created_at, updated_at
 		FROM restaurants
-		WHERE $1 = ''
-		   OR name ILIKE '%' || $1 || '%'
-		   OR coalesce(address, '') ILIKE '%' || $1 || '%'
-		   OR coalesce(city, '') ILIKE '%' || $1 || '%'
-		   OR coalesce(category, '') ILIKE '%' || $1 || '%'
+		WHERE $2 = ''
+		   OR name ILIKE '%' || $1 || '%' ESCAPE E'\\'
+		   OR coalesce(address, '') ILIKE '%' || $1 || '%' ESCAPE E'\\'
+		   OR coalesce(city, '') ILIKE '%' || $1 || '%' ESCAPE E'\\'
+		   OR coalesce(category, '') ILIKE '%' || $1 || '%' ESCAPE E'\\'
 		   OR EXISTS (
 		     SELECT 1
 		     FROM dining_visits v
 		     JOIN visit_tags vt ON vt.visit_id = v.id
 		     JOIN tags t ON t.id = vt.tag_id
 		     WHERE v.restaurant_id = restaurants.id
-		       AND t.name ILIKE '%' || $1 || '%'
+		       AND t.name ILIKE '%' || $1 || '%' ESCAPE E'\\'
 		   )
 		ORDER BY name
 		LIMIT 50`
-	rows, err := s.pool.Query(ctx, query, strings.TrimSpace(q))
+	q = strings.TrimSpace(q)
+	rows, err := s.pool.Query(ctx, query, likeLiteral(q), q)
 	if err != nil {
 		return nil, fmt.Errorf("list restaurants: %w", err)
 	}
@@ -323,4 +325,9 @@ func googleMetadataValues(metadata model.GoogleRestaurantMetadata) (*float64, *f
 		nullableString(metadata.Website),
 		metadata.GoogleRating,
 		metadata.GooglePriceLevel
+}
+
+// likeLiteral escapes the LIKE metacharacters in s so ILIKE matches it as plain text.
+func likeLiteral(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }

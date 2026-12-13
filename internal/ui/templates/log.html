@@ -1,6 +1,8 @@
 {{define "log"}}
 {{template "top" .}}
 <main class="page-band order-page">
+  {{/* First submit button in document order, so Enter in a dine field saves the dine instead of pressing Search Google. */}}
+  <button type="submit" form="log-form" hidden tabindex="-1" aria-hidden="true" data-log-default-submit></button>
   <section class="wide-ticket place-finder" id="find-on-google">
     <details{{if or .PlaceQuery .PlaceNear .MapsLink}} open{{end}}>
       <summary>Find on Google</summary>
@@ -13,7 +15,6 @@
     </details>
   </section>
 		<form class="wide-ticket log-form order-pad console-pad" method="post" action="/visits" id="log-form" data-log-form>
-	    <button type="submit" hidden tabindex="-1" aria-hidden="true" data-log-default-submit></button>
 	    <div class="section-head console-head">
 		      <div><h1>Log a Dine</h1></div>
 	    </div>

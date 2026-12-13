@@ -54,6 +54,21 @@ func assertRestaurantSearchMatchesDetailsAndTags(t *testing.T, store DinerStore)
 	if found, err := store.Restaurants(ctx, ""); err != nil || len(found) != 2 || found[0].Name != "Corner Noodles" {
 		t.Fatalf("Restaurants() = %v, %v, want both by name", restaurantNames(found), err)
 	}
+
+	// % and _ are plain characters, not wildcards.
+	for _, q := range []string{"%", "_", "w_ng", "w%g", `\`} {
+		if found, err := store.Restaurants(ctx, q); err != nil || len(found) != 0 {
+			t.Fatalf("Restaurants(%q) = %v, %v, want none", q, restaurantNames(found), err)
+		}
+	}
+	literal := placeTestInput(t, store, "100%_Pho")
+	createPlaceTestRestaurant(t, store, literal)
+	for _, q := range []string{"%", "_", "0%_p", "100%"} {
+		found, err := store.Restaurants(ctx, q)
+		if err != nil || len(found) != 1 || found[0].Name != "100%_Pho" {
+			t.Fatalf("Restaurants(%q) = %v, %v, want just 100%%_Pho", q, restaurantNames(found), err)
+		}
+	}
 }
 
 func restaurantNames(restaurants []model.Restaurant) []string {
