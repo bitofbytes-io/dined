@@ -267,14 +267,14 @@ func funcs() template.FuncMap {
 			return value
 		},
 		"query": func(value string) template.URL {
-			return template.URL(strings.ReplaceAll(url.QueryEscape(value), "+", "%20")) //nolint:gosec // G203: value is built from a trusted asset path or percent-escaped
+			return template.URL(strings.ReplaceAll(url.QueryEscape(value), "+", "%20")) //nolint:gosec // G203: value is percent-escaped by url.QueryEscape
 		},
 		"imageSrc": func(value string) template.URL {
 			trimmed := strings.TrimSpace(value)
 			if !strings.HasPrefix(strings.ToLower(trimmed), "data:image/jpeg;base64,") {
 				return ""
 			}
-			return template.URL(trimmed) //nolint:gosec // G203: value is built from a trusted asset path or percent-escaped
+			return template.URL(trimmed) //nolint:gosec // G203: fixed JPEG data-URL prefix is checked above; html/template still escapes attribute values
 		},
 		"asset": asset,
 		"price": places.PriceLevelNumber,
