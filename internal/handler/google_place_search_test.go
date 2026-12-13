@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -15,7 +16,6 @@ import (
 	"github.com/bitofbytes-io/dined/internal/model"
 	"github.com/bitofbytes-io/dined/internal/places"
 	"github.com/bitofbytes-io/dined/internal/repository"
-	"github.com/bitofbytes-io/dined/internal/ui"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 )
@@ -73,38 +73,124 @@ func TestSearchRedirectKeepsNear(t *testing.T) {
 	}
 }
 
-func TestLogPageFindsGooglePlacesByNameAndArea(t *testing.T) {
+// logDraft is a dine form in progress, as the browser would post it.
+func logDraft(t *testing.T, store *repository.MemoryStore) (url.Values, string) {
+	t.Helper()
+	people, err := store.People(context.Background())
+	if err != nil || len(people) == 0 {
+		t.Fatalf("people = %v, err = %v", people, err)
+	}
+	return url.Values{
+		"restaurant_name":                 {"Typed Name"},
+		"restaurant_id":                   {""},
+		"address":                         {"1 Typed St"},
+		"city":                            {"Apex"},
+		"google_place_id":                 {""},
+		"category":                        {"Pizza"},
+		"price_level":                     {"3"},
+		"visited_at":                      {"2026-05-01T18:30"},
+		"picker_id":                       {people[0].ID.String()},
+		"rating_" + people[0].ID.String(): {"8.5"},
+		"notes":                           {"Great broth, slow service"},
+		"new_tag":                         {"Great fries"},
+		"photo_data_uri":                  {"data:image/png;base64,AAAA"},
+	}, "rating_" + people[0].ID.String()
+}
+
+func postLogLookup(h *Handler, target string, form url.Values) *httptest.ResponseRecorder {
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, target, strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	h.LogLookup(rec, req)
+	return rec
+}
+
+// logFormValue is the value the rendered log form gives the named field.
+func logFormValue(t *testing.T, body, name string) string {
+	t.Helper()
+	if name == "notes" {
+		match := regexp.MustCompile(`<textarea name="notes"[^>]*>([^<]*)</textarea>`).FindStringSubmatch(body)
+		if match == nil {
+			t.Fatalf("log form has no notes field:\n%s", body)
+		}
+		return html.UnescapeString(match[1])
+	}
+	match := regexp.MustCompile(`<input[^>]* name="` + regexp.QuoteMeta(name) + `"[^>]* value="([^"]*)"`).FindStringSubmatch(body)
+	if match == nil {
+		t.Fatalf("log form has no %q field:\n%s", name, body)
+	}
+	return html.UnescapeString(match[1])
+}
+
+func assertLogFormValues(t *testing.T, body string, want map[string]string) {
+	t.Helper()
+	for name, value := range want {
+		if got := logFormValue(t, body, name); got != value {
+			t.Errorf("log form %s = %q, want %q", name, got, value)
+		}
+	}
+}
+
+// useThisPlacePaths are the formaction targets of the Use this place buttons.
+func useThisPlacePaths(body string) []string {
+	var paths []string
+	for _, match := range regexp.MustCompile(`formaction="([^"]+)"[^>]*>Use this place</button>`).FindAllStringSubmatch(body, -1) {
+		paths = append(paths, html.UnescapeString(match[1]))
+	}
+	return paths
+}
+
+func TestLogLookupFindsGooglePlacesKeepingTheDraft(t *testing.T) {
 	var found []places.Place
 	for i := range 12 {
 		found = append(found, ramenPlace("ramen-"+strconv.Itoa(i), "Ramen "+strconv.Itoa(i)))
 	}
+	store := repository.NewMemoryStore()
 	fake := &fakeGooglePlacesClient{configured: true, textPlaces: found}
-	h := New(nil, repository.NewMemoryStore(), fake, nil, nil)
+	h := New(nil, store, fake, nil, nil)
+	draft, ratingField := logDraft(t, store)
+	kept := map[string]string{ratingField: "8.5", "notes": "Great broth, slow service", "new_tag": "Great fries", "visited_at": "2026-05-01T18:30", "photo_data_uri": "data:image/png;base64,AAAA"}
 
-	body := getPage(h.LogPage, "/log?place_q=ramen&place_near=Durham").Body.String()
+	lookup := url.Values{"place_q": {"ramen"}, "place_near": {"Durham"}, "lookup": {"search"}}
+	for key, values := range draft {
+		lookup[key] = values
+	}
+	rec := postLogLookup(h, "/log/lookup", lookup)
 
+	body := rec.Body.String()
 	if len(fake.textQueries) != 1 || fake.textQueries[0] != "ramen near Durham" {
 		t.Fatalf("text queries = %v", fake.textQueries)
 	}
-	if got := strings.Count(body, ">Use this place</a>"); got != maxFoundPlaces {
-		t.Fatalf("Use this place links = %d, want %d", got, maxFoundPlaces)
-	}
-	// The link prefills the form exactly as the Search and Nearby "Log this dine" links do.
-	want := `href="` + ui.LogPlaceURL(found[0]) + `"`
-	if !strings.Contains(html.UnescapeString(body), want) {
-		t.Fatalf("body missing %s", want)
-	}
-	for _, field := range []string{"restaurant_name=Ramen+0", "google_place_id=ramen-0", "city=Durham", "phone=", "website=", "google_rating=4.6", "google_price_level=2", "latitude=35.990000", "longitude=-78.900000", "category=Japanese", "price_level=2"} {
-		if !strings.Contains(ui.LogPlaceURL(found[0]), field) {
-			t.Fatalf("log link missing %q: %s", field, ui.LogPlaceURL(found[0]))
-		}
+	paths := useThisPlacePaths(body)
+	if len(paths) != maxFoundPlaces {
+		t.Fatalf("Use this place buttons = %d, want %d", len(paths), maxFoundPlaces)
 	}
 	if !strings.Contains(body, `name="place_near" type="search" value="Durham"`) {
 		t.Fatalf("area not kept in the form:\n%s", body)
 	}
+	assertLogFormValues(t, body, kept)
+	assertLogFormValues(t, body, map[string]string{"restaurant_name": "Typed Name", "address": "1 Typed St"})
+
+	// Following the first result's button posts the same draft and fills in the restaurant, as the
+	// Search and Nearby "Log this dine" links do, and leaves the rest of the dine alone.
+	rec = postLogLookup(h, paths[0], draft)
+
+	body = rec.Body.String()
+	assertLogFormValues(t, body, kept)
+	assertLogFormValues(t, body, map[string]string{
+		"restaurant_name": "Ramen 0", "address": "12 Bull St, Durham, NC", "google_place_id": "ramen-0", "city": "Durham",
+		"phone": "919-555-0123", "website": "https://ramen.example", "google_rating": "4.6", "google_price_level": "2",
+		"latitude": "35.990000", "longitude": "-78.900000", "restaurant_id": "",
+	})
+	if !strings.Contains(body, `<option selected>Japanese</option>`) || !strings.Contains(body, `<option value="2" selected>$$</option>`) {
+		t.Fatalf("category and price not taken from the place:\n%s", body)
+	}
+	if !strings.Contains(body, "Google place loaded: Ramen 0") {
+		t.Fatalf("form does not say a Google place is loaded:\n%s", body)
+	}
 }
 
-func TestLogPageKeepsWantToTryItemThroughGoogleSearch(t *testing.T) {
+func TestLogLookupKeepsWantToTryItem(t *testing.T) {
 	ctx := context.Background()
 	store := repository.NewMemoryStore()
 	hanks, err := store.Restaurants(ctx, "Hank")
@@ -117,67 +203,102 @@ func TestLogPageKeepsWantToTryItemThroughGoogleSearch(t *testing.T) {
 	}
 	fake := &fakeGooglePlacesClient{configured: true, textPlaces: []places.Place{ramenPlace("ramen-1", "Bull City Ramen")}}
 	h := New(nil, store, fake, nil, nil)
-
-	body := getPage(h.LogPage, "/log?want_to_try="+itemID.String()+"&place_q=ramen").Body.String()
-
-	if got := strings.Count(body, `name="want_to_try" value="`+itemID.String()+`"`); got != 3 {
-		t.Fatalf("want_to_try fields = %d, want 3 (log form and both Google forms)", got)
+	draft, ratingField := logDraft(t, store)
+	draft.Set("want_to_try", itemID.String())
+	draft.Set("restaurant_name", hanks[0].Name)
+	draft.Set("restaurant_id", hanks[0].ID.String())
+	lookup := url.Values{"place_q": {"ramen"}, "lookup": {"search"}}
+	for key, values := range draft {
+		lookup[key] = values
 	}
-	if !strings.Contains(html.UnescapeString(body), "&want_to_try="+itemID.String()+`">Use this place`) {
-		t.Fatalf("Use this place link dropped the Want to Try item:\n%s", body)
-	}
 
-	// Opened from that link, the form shows the chosen place, not the item's restaurant.
-	body = getPage(h.LogPage, "/log?want_to_try="+itemID.String()+"&restaurant_name=Bull+City+Ramen&google_place_id=ramen-1").Body.String()
-	for _, want := range []string{`name="restaurant_name" list="restaurant-options" placeholder="Search or add restaurant" value="Bull City Ramen"`, `name="google_place_id" placeholder="Optional" value="ramen-1"`, `name="want_to_try" value="` + itemID.String() + `"`, `name="restaurant_id" value=""`} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("log form missing %q:\n%s", want, body)
-		}
+	body := postLogLookup(h, "/log/lookup", lookup).Body.String()
+
+	if got := strings.Count(body, `name="want_to_try" value="`+itemID.String()+`"`); got != 1 {
+		t.Fatalf("want_to_try fields = %d, want 1 on the dine form", got)
 	}
+	assertLogFormValues(t, body, map[string]string{ratingField: "8.5", "restaurant_name": hanks[0].Name, "restaurant_id": hanks[0].ID.String()})
+
+	// Choosing a place swaps the restaurant, and the Want to Try item stays.
+	paths := useThisPlacePaths(body)
+	if len(paths) != 1 {
+		t.Fatalf("Use this place buttons = %v", paths)
+	}
+	body = postLogLookup(h, paths[0], draft).Body.String()
+	assertLogFormValues(t, body, map[string]string{ratingField: "8.5", "restaurant_name": "Bull City Ramen", "google_place_id": "ramen-1", "restaurant_id": "", "want_to_try": itemID.String()})
 }
 
-func TestLogPageMapsLinkReloadsPrefilledForm(t *testing.T) {
+func TestLogLookupMapsLinkFillsRestaurantKeepingTheDraft(t *testing.T) {
 	place := ramenPlace("ramen-1", "Bull City Ramen")
+	store := repository.NewMemoryStore()
 	fake := &fakeGooglePlacesClient{configured: true, linkPlace: &place}
-	h := New(nil, repository.NewMemoryStore(), fake, nil, nil)
+	h := New(nil, store, fake, nil, nil)
+	draft, ratingField := logDraft(t, store)
+	draft.Set("maps_url", "https://maps.app.goo.gl/abc")
+	draft.Set("lookup", "link")
 
-	rec := getPage(h.LogPage, "/log?maps_url="+url.QueryEscape("https://maps.app.goo.gl/abc"))
+	rec := postLogLookup(h, "/log/lookup", draft)
 
-	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != ui.LogPlaceURL(place) {
-		t.Fatalf("status = %d, location = %q, want a redirect to %q", rec.Code, rec.Header().Get("Location"), ui.LogPlaceURL(place))
-	}
 	if len(fake.linkRequests) != 1 || fake.linkRequests[0] != "https://maps.app.goo.gl/abc" {
 		t.Fatalf("link requests = %v", fake.linkRequests)
 	}
+	assertLogFormValues(t, rec.Body.String(), map[string]string{
+		ratingField: "8.5", "notes": "Great broth, slow service", "restaurant_name": "Bull City Ramen", "google_place_id": "ramen-1", "restaurant_id": "",
+	})
 }
 
-func TestLogPageGoogleSearchFailuresStillRenderThePage(t *testing.T) {
+func TestLogLookupFailuresStillRenderTheDraft(t *testing.T) {
 	tests := []struct {
 		name    string
 		fake    *fakeGooglePlacesClient
-		target  string
+		form    url.Values
 		message string
 		calls   int
 	}{
-		{"not a maps link", &fakeGooglePlacesClient{configured: true}, "/log?maps_url=" + url.QueryEscape("https://example.com/maps/place/x"), notMapsLinkMessage, 0},
-		{"unresolved link", &fakeGooglePlacesClient{configured: true, linkErr: places.ErrLinkUnresolved}, "/log?maps_url=" + url.QueryEscape("https://maps.app.goo.gl/abc"), unresolvedMapsLinkMessage, 1},
-		{"link lookup fails", &fakeGooglePlacesClient{configured: true, linkErr: errors.New("boom")}, "/log?maps_url=" + url.QueryEscape("https://maps.app.goo.gl/abc"), mapsLinkLookupFailMessage, 1},
-		{"search fails", &fakeGooglePlacesClient{configured: true, textErr: errors.New("boom")}, "/log?place_q=ramen", placeSearchFailedMessage, 0},
-		{"no results", &fakeGooglePlacesClient{configured: true}, "/log?place_q=ramen", placeSearchEmptyMessage, 0},
-		{"not configured", &fakeGooglePlacesClient{}, "/log?place_q=ramen", "Google Places is not configured", 0},
+		{"not a maps link", &fakeGooglePlacesClient{configured: true}, url.Values{"maps_url": {"https://example.com/maps/place/x"}, "lookup": {"link"}}, notMapsLinkMessage, 0},
+		{"unresolved link", &fakeGooglePlacesClient{configured: true, linkErr: places.ErrLinkUnresolved}, url.Values{"maps_url": {"https://maps.app.goo.gl/abc"}, "lookup": {"link"}}, unresolvedMapsLinkMessage, 1},
+		{"link lookup fails", &fakeGooglePlacesClient{configured: true, linkErr: errors.New("boom")}, url.Values{"maps_url": {"https://maps.app.goo.gl/abc"}, "lookup": {"link"}}, mapsLinkLookupFailMessage, 1},
+		{"search fails", &fakeGooglePlacesClient{configured: true, textErr: errors.New("boom")}, url.Values{"place_q": {"ramen"}, "lookup": {"search"}}, placeSearchFailedMessage, 0},
+		{"no results", &fakeGooglePlacesClient{configured: true}, url.Values{"place_q": {"ramen"}, "lookup": {"search"}}, placeSearchEmptyMessage, 0},
+		{"not configured", &fakeGooglePlacesClient{}, url.Values{"place_q": {"ramen"}, "lookup": {"search"}}, "Google Places is not configured", 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			rec := getPage(New(nil, repository.NewMemoryStore(), tt.fake, nil, nil).LogPage, tt.target)
+			store := repository.NewMemoryStore()
+			draft, ratingField := logDraft(t, store)
+			for key, values := range tt.form {
+				draft[key] = values
+			}
+
+			rec := postLogLookup(New(nil, store, tt.fake, nil, nil), "/log/lookup", draft)
 
 			body := rec.Body.String()
 			if rec.Code != http.StatusOK || !strings.Contains(body, strings.ReplaceAll(tt.message, "'", "&#39;")) || !strings.Contains(body, "Save Dine") {
 				t.Fatalf("status = %d, want the log page with %q:\n%s", rec.Code, tt.message, body)
 			}
+			assertLogFormValues(t, body, map[string]string{ratingField: "8.5", "notes": "Great broth, slow service", "restaurant_name": "Typed Name", "photo_data_uri": "data:image/png;base64,AAAA"})
 			if len(tt.fake.linkRequests) != tt.calls || (!tt.fake.configured && len(tt.fake.textQueries) != 0) {
 				t.Fatalf("resolver calls = %v, text queries = %v", tt.fake.linkRequests, tt.fake.textQueries)
 			}
 		})
+	}
+}
+
+func TestPlaceSearchForLookupFollowsTheButtonPressed(t *testing.T) {
+	both := placeSearch{Query: "ramen", Near: "Durham", Link: "https://maps.app.goo.gl/abc"}
+	for _, tt := range []struct {
+		name   string
+		search placeSearch
+		lookup string
+		want   placeSearch
+	}{
+		{"search ignores a leftover link", both, lookupSearchValue, placeSearch{Query: "ramen", Near: "Durham"}},
+		{"link ignores a leftover search", both, lookupLinkValue, placeSearch{Link: "https://maps.app.goo.gl/abc"}},
+		{"Enter in the link field searches nothing", placeSearch{Link: "https://maps.app.goo.gl/abc"}, lookupSearchValue, placeSearch{Link: "https://maps.app.goo.gl/abc"}},
+	} {
+		if got := tt.search.forLookup(tt.lookup); got != tt.want {
+			t.Errorf("%s: forLookup(%q) = %#v, want %#v", tt.name, tt.lookup, got, tt.want)
+		}
 	}
 }
 
@@ -302,6 +423,36 @@ func TestLinkRestaurantGoogleRefusals(t *testing.T) {
 	}
 	if after, _ := store.Restaurant(ctx, owner[0].ID); after.Name != "Hank's Downtown Diner" || *after.GooglePlaceID != "demo-hanks" {
 		t.Fatalf("linked restaurant after refused relink = %#v, want it unchanged", after)
+	}
+}
+
+func TestLinkRestaurantGoogleChecksTheIDGoogleReturns(t *testing.T) {
+	ctx := context.Background()
+	store := repository.NewMemoryStore()
+	restaurant, _ := manualRestaurant(t, store)
+	// Asked for a stale ID, Google answers with the ID Hank's Downtown Diner already owns.
+	place := ramenPlace("demo-hanks", "Bull City Ramen")
+	h := New(nil, store, &fakeGooglePlacesClient{configured: true, detailsPlace: &place}, nil, nil)
+	rec := httptest.NewRecorder()
+
+	h.LinkRestaurantGoogle(rec, restaurantRequest(http.MethodPost, "/", restaurant.ID, url.Values{"google_place_id": {"stale-id"}}))
+
+	if body := rec.Body.String(); rec.Code != http.StatusOK || !strings.Contains(body, "That Google place is already saved as Hank&#39;s Downtown Diner.") {
+		t.Fatalf("status = %d, body:\n%s", rec.Code, body)
+	}
+	if after, _ := store.Restaurant(ctx, restaurant.ID); after.Name != "Manual Ramen" || after.GooglePlaceID != nil {
+		t.Fatalf("restaurant after conflict = %#v, want it unchanged", after)
+	}
+
+	// Free of conflict, the restaurant takes the returned ID, not the one asked for.
+	place = ramenPlace("ramen-new", "Bull City Ramen")
+	rec = httptest.NewRecorder()
+	h.LinkRestaurantGoogle(rec, restaurantRequest(http.MethodPost, "/", restaurant.ID, url.Values{"google_place_id": {"stale-id"}}))
+	if got := rec.Header().Get("Location"); !strings.Contains(got, "google_refresh=linked") {
+		t.Fatalf("location = %q, want linked", got)
+	}
+	if after, _ := store.Restaurant(ctx, restaurant.ID); after.GooglePlaceID == nil || *after.GooglePlaceID != "ramen-new" {
+		t.Fatalf("google place id = %v, want ramen-new", after.GooglePlaceID)
 	}
 }
 

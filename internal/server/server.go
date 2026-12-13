@@ -86,6 +86,7 @@ func (s *Server) Router() http.Handler {
 		r.Get("/where-to-eat", h.Spinner)
 
 		r.Get("/log", h.LogPage)
+		r.Post("/log/lookup", h.LogLookup)
 		r.Post("/visits", h.CreateVisit)
 		r.Get("/visits/{id}/edit", h.EditVisitPage)
 		r.Post("/visits/{id}", h.UpdateVisit)

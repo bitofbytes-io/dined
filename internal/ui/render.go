@@ -301,6 +301,7 @@ func funcs() template.FuncMap {
 			return PickerField{People: people, Selected: selected}
 		},
 		"logPlaceLink":       LogPlaceURL,
+		"logUsePlacePath":    LogUsePlacePath,
 		"placeCategory":      places.Category,
 		"placeCity":          places.City,
 		"prefillRatingValue": prefillRatingValue,

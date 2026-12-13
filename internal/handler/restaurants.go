@@ -65,7 +65,7 @@ func (h *Handler) EditRestaurantPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !data.Restaurant.HasGooglePlace() {
-		h.addPlaceSearch(&data, r, search, nil)
+		h.addPlaceSearch(&data, r, search)
 	}
 	h.render(w, "restaurant-edit", r, data)
 }
@@ -230,6 +230,15 @@ func (h *Handler) LinkRestaurantGoogle(w http.ResponseWriter, r *http.Request) {
 	if err != nil || place == nil {
 		slog.Warn("places details link failed", "restaurant_id", id, "place_id", placeID, "error", err)
 		redirectRestaurantGoogleRefresh(w, r, id, "link-failed", returnVisitID)
+		return
+	}
+	// Google may answer with a different ID than the one asked for (IDs can be
+	// refreshed), so the ownership check and the link use the returned one.
+	if returned := strings.TrimSpace(place.ID); returned != "" {
+		placeID = returned
+	}
+	if restaurant.HasGooglePlace() && *restaurant.GooglePlaceID != placeID {
+		redirectRestaurantGoogleRefresh(w, r, id, "already-linked", returnVisitID)
 		return
 	}
 	err = h.store.LinkRestaurantGooglePlace(r.Context(), id, placesync.LinkFromPlace(placeID, *place))

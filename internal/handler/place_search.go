@@ -18,6 +18,12 @@ const (
 	placeQueryParam = "place_q"
 	placeNearParam  = "place_near"
 
+	// lookupParam names which "Find on Google" button of the log form was
+	// pressed, so a leftover field of the other lookup is not searched.
+	lookupParam       = "lookup"
+	lookupSearchValue = "search"
+	lookupLinkValue   = "link"
+
 	placeSearchFailedMessage = "Google search failed. Try again in a moment."
 	placeSearchEmptyMessage  = "No Google places found. Try a different name or area."
 )
@@ -35,10 +41,28 @@ func (s placeSearch) Submitted() bool {
 	return s.Query != "" || s.Near != "" || s.Link != ""
 }
 
+// forLookup keeps only what the pressed button of the log form searches by.
+// A search with nothing to search for falls back to a pasted link, which is
+// what Enter in the link field submits.
+func (s placeSearch) forLookup(lookup string) placeSearch {
+	switch {
+	case lookup == lookupLinkValue:
+		return placeSearch{Link: s.Link}
+	case s.Query == "" && s.Near == "":
+		return placeSearch{Link: s.Link}
+	default:
+		return placeSearch{Query: s.Query, Near: s.Near}
+	}
+}
+
 // readPlaceSearch reads the "Find on Google" fields of the query string. It
 // answers 400 and returns false when a field is too long.
 func readPlaceSearch(w http.ResponseWriter, r *http.Request) (placeSearch, bool) {
-	query := r.URL.Query()
+	return readPlaceSearchValues(w, r.URL.Query())
+}
+
+// readPlaceSearchValues reads the "Find on Google" fields from submitted values.
+func readPlaceSearchValues(w http.ResponseWriter, query url.Values) (placeSearch, bool) {
 	q, ok := boundedSearchParam(w, query.Get(placeQueryParam), "query")
 	if !ok {
 		return placeSearch{}, false
@@ -73,33 +97,14 @@ func (h *Handler) findGooglePlaces(ctx context.Context, search placeSearch) (fou
 }
 
 // addPlaceSearch runs a submitted search and puts the form values and the
-// results, or the reason there are none, on the page. A pasted link that
-// resolves is returned as redirectTo target instead when the page opens a
-// place by itself; pass nil to list it like any other result.
-func (h *Handler) addPlaceSearch(data *ui.PageData, r *http.Request, search placeSearch, openLink func(places.Place) string) (redirectTo string) {
+// results, or the reason there are none, on the page.
+func (h *Handler) addPlaceSearch(data *ui.PageData, r *http.Request, search placeSearch) {
 	if !search.Submitted() {
-		return ""
+		return
 	}
 	data.PlaceQuery, data.PlaceNear, data.MapsLink = search.Query, search.Near, search.Link
 	if !data.PlacesConfigured {
-		return ""
+		return
 	}
-	found, fromLink, message := h.findGooglePlaces(r.Context(), search)
-	if fromLink && len(found) == 1 && openLink != nil {
-		return openLink(found[0])
-	}
-	data.Places, data.PlaceStatus = found, message
-	return ""
-}
-
-// logPlaceRedirect is the /log link that opens the dine form for a place,
-// keeping the Want to Try item the form was opened for.
-func logPlaceRedirect(wantToTry string) func(places.Place) string {
-	return func(place places.Place) string {
-		target := ui.LogPlaceURL(place)
-		if wantToTry != "" {
-			target += "&" + url.Values{"want_to_try": {wantToTry}}.Encode()
-		}
-		return target
-	}
+	data.Places, _, data.PlaceStatus = h.findGooglePlaces(r.Context(), search)
 }

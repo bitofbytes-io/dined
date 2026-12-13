@@ -68,7 +68,7 @@ Tick **Permanently closed** on `/restaurants/{id}/edit` to stamp the restaurant 
 
 Dined never closes a restaurant on its own. When **Refresh Google Info** finds that Google Places reports `CLOSED_PERMANENTLY`, the edit page only suggests ticking the box. This needs no new configuration; without `GOOGLE_PLACES_API_KEY` the manual toggle still works and no suggestion appears.
 
-Google place search on **Log** ("Find on Google", by name and area or a pasted Maps link) and **Link to Google place** on the edit page of a restaurant with no place also need no new configuration: without `GOOGLE_PLACES_API_KEY` they show a short "not configured" notice. Linking replaces the restaurant's name, address, city, coordinates, phone, website, rating, price and category with Google's non-empty values.
+Google place search on **Log** ("Find on Google", by name and area or a pasted Maps link; the dine in progress, including ratings, notes and photos, is kept through a lookup) and **Link to Google place** on the edit page of a restaurant with no place also need no new configuration: without `GOOGLE_PLACES_API_KEY` they show a short "not configured" notice. Linking replaces the restaurant's name, address, city, coordinates, phone, website, rating, price and category with Google's non-empty values.
 
 ## Adding to Want to Try from a Google Maps link
 
