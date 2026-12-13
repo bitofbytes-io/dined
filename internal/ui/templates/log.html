@@ -1,7 +1,20 @@
 {{define "log"}}
 {{template "top" .}}
 <main class="page-band order-page">
-		<form class="wide-ticket log-form order-pad console-pad" method="post" action="/visits" data-log-form>
+  {{/* First submit button in document order, so Enter in a dine field saves the dine instead of pressing Search Google. */}}
+  <button type="submit" form="log-form" hidden tabindex="-1" aria-hidden="true" data-log-default-submit></button>
+  <section class="wide-ticket place-finder" id="find-on-google">
+    <details{{if or .PlaceQuery .PlaceNear .MapsLink}} open{{end}}>
+      <summary>Find on Google</summary>
+      {{if .PlacesConfigured}}
+      <div class="place-finder-form" data-log-lookup-row><input form="log-form" data-log-lookup-field name="place_q" type="search" value="{{.PlaceQuery}}" placeholder="Restaurant name" aria-label="Restaurant name to find on Google"><input form="log-form" data-log-lookup-field name="place_near" type="search" value="{{.PlaceNear}}" placeholder="Near: city or neighborhood" aria-label="City, neighborhood or address to search near"><button class="secondary-button" form="log-form" type="submit" formaction="/log/lookup" formnovalidate name="lookup" value="search" data-log-lookup>Search Google</button></div>
+      <div class="place-finder-form" data-log-lookup-row><input form="log-form" data-log-lookup-field name="maps_url" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" value="{{.MapsLink}}" placeholder="Or paste a Google Maps link" aria-label="Google Maps link"><button class="secondary-button" form="log-form" type="submit" formaction="/log/lookup" formnovalidate name="lookup" value="link" data-log-lookup>Use link</button></div>
+      {{if .PlaceStatus}}<p class="empty" role="status">{{.PlaceStatus}}</p>{{end}}
+      {{if .Places}}<div class="restaurant-list places-list">{{range .Places}}<article class="restaurant-row place-row"><div><strong>{{.DisplayName.Text}}</strong></div><span>{{.Address}}</span><span>{{if price .PriceLevel}}{{dollars (price .PriceLevel)}}{{else}}Price not listed{{end}}</span><button class="small-cta" type="submit" form="log-form" formaction="{{logUsePlacePath .}}" formnovalidate data-log-lookup>Use this place</button></article>{{end}}</div>{{end}}
+      {{else}}<p class="empty">Google Places is not configured for this environment, so Google places cannot be searched.</p>{{end}}
+    </details>
+  </section>
+		<form class="wide-ticket log-form order-pad console-pad" method="post" action="/visits" id="log-form" data-log-form>
 	    <div class="section-head console-head">
 		      <div><h1>Log a Dine</h1></div>
 	    </div>

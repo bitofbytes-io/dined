@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -50,6 +51,10 @@ func (h *Handler) EditRestaurantPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid restaurant ID", http.StatusBadRequest)
 		return
 	}
+	search, ok := readPlaceSearch(w, r)
+	if !ok {
+		return
+	}
 	data, err := h.restaurantEditData(r, id)
 	if err != nil {
 		h.error(w, "restaurant edit", err)
@@ -58,6 +63,9 @@ func (h *Handler) EditRestaurantPage(w http.ResponseWriter, r *http.Request) {
 	if data.Restaurant == nil {
 		http.NotFound(w, r)
 		return
+	}
+	if !data.Restaurant.HasGooglePlace() {
+		h.addPlaceSearch(&data, r, search)
 	}
 	h.render(w, "restaurant-edit", r, data)
 }
@@ -78,7 +86,7 @@ func (h *Handler) DeleteRestaurant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	slog.Info("restaurant deleted", "restaurant_id", id)
-	http.Redirect(w, r, searchRedirect(r.FormValue("q")), http.StatusSeeOther)
+	http.Redirect(w, r, searchRedirect(r.FormValue("q"), r.FormValue("near")), http.StatusSeeOther)
 }
 
 func (h *Handler) UpdateRestaurant(w http.ResponseWriter, r *http.Request) {
@@ -179,6 +187,85 @@ func (h *Handler) RefreshRestaurantGoogle(w http.ResponseWriter, r *http.Request
 	redirectRestaurantGoogleRefresh(w, r, id, "updated", returnVisitID)
 }
 
+// LinkRestaurantGoogle links a restaurant that has no Google place to the one
+// chosen on its edit page, taking the place's details as Google has them.
+func (h *Handler) LinkRestaurantGoogle(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		http.Error(w, "Invalid restaurant ID", http.StatusBadRequest)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Invalid form", http.StatusBadRequest)
+		return
+	}
+	restaurant, err := h.store.Restaurant(r.Context(), id)
+	if err != nil {
+		h.error(w, "restaurant", err)
+		return
+	}
+	if restaurant == nil {
+		http.NotFound(w, r)
+		return
+	}
+	returnVisitID, err := h.restaurantReturnVisitID(r, id)
+	if err != nil {
+		h.error(w, "restaurant google link return visit", err)
+		return
+	}
+	placeID := strings.TrimSpace(r.FormValue("google_place_id"))
+	if placeID == "" {
+		http.Error(w, "Google place is required", http.StatusBadRequest)
+		return
+	}
+	if !h.placesConfigured() {
+		redirectRestaurantGoogleRefresh(w, r, id, "unconfigured", returnVisitID)
+		return
+	}
+	if restaurant.HasGooglePlace() && *restaurant.GooglePlaceID != placeID {
+		redirectRestaurantGoogleRefresh(w, r, id, "already-linked", returnVisitID)
+		return
+	}
+	place, err := h.places.Details(r.Context(), placeID)
+	if err != nil || place == nil {
+		slog.Warn("places details link failed", "restaurant_id", id, "place_id", placeID, "error", err)
+		redirectRestaurantGoogleRefresh(w, r, id, "link-failed", returnVisitID)
+		return
+	}
+	// Google may answer with a different ID than the one asked for (IDs can be
+	// refreshed), so the ownership check and the link use the returned one.
+	if returned := strings.TrimSpace(place.ID); returned != "" {
+		placeID = returned
+	}
+	if restaurant.HasGooglePlace() && *restaurant.GooglePlaceID != placeID {
+		redirectRestaurantGoogleRefresh(w, r, id, "already-linked", returnVisitID)
+		return
+	}
+	err = h.store.LinkRestaurantGooglePlace(r.Context(), id, placesync.LinkFromPlace(placeID, *place))
+	var conflict *model.PlaceConflictError
+	switch {
+	case errors.As(err, &conflict) && conflict.Owner != "":
+		slog.Warn("restaurant google link place conflict", "restaurant_id", id, "place_id", placeID, "error", err)
+		h.renderRestaurantEditError(w, r, id, "That Google place is already saved as "+conflict.Owner+".")
+		return
+	case errors.As(err, &conflict):
+		redirectRestaurantGoogleRefresh(w, r, id, "already-linked", returnVisitID)
+		return
+	case errors.Is(err, model.ErrRestaurantNotFound):
+		http.NotFound(w, r)
+		return
+	case err != nil:
+		h.error(w, "link restaurant google place", err)
+		return
+	}
+	slog.Info("restaurant linked to google place", "restaurant_id", id, "place_id", placeID)
+	if placesync.SuggestsClosure(*place) && !restaurant.IsClosed() {
+		redirectRestaurantGoogleRefresh(w, r, id, "closed", returnVisitID)
+		return
+	}
+	redirectRestaurantGoogleRefresh(w, r, id, "linked", returnVisitID)
+}
+
 func redirectRestaurantGoogleRefresh(w http.ResponseWriter, r *http.Request, id uuid.UUID, status string, returnVisitID string) {
 	query := url.Values{"google_refresh": {status}}
 	if returnVisitID != "" {
@@ -195,6 +282,12 @@ func googleRefreshNotice(status string) string {
 		return "Google info refreshed. Google reports this place as permanently closed; check Permanently closed and save to hide it from the spinner."
 	case "failed":
 		return "Google info refresh failed"
+	case "linked":
+		return "Linked to Google place"
+	case "link-failed":
+		return "Could not link that Google place. Please try again."
+	case "already-linked":
+		return "This restaurant is already linked to a Google place"
 	case "missing-place-id":
 		return "No Google Place ID saved for this restaurant"
 	case "unconfigured":
@@ -243,12 +336,18 @@ func (h *Handler) restaurantEditData(r *http.Request, id uuid.UUID) (ui.PageData
 	if err != nil {
 		return ui.PageData{}, err
 	}
-	return ui.PageData{
-		Title:         "Edit " + restaurant.Name,
-		Restaurant:    restaurant,
-		Notice:        googleRefreshNotice(r.URL.Query().Get("google_refresh")),
-		ReturnVisitID: returnVisitID,
-	}, nil
+	data := ui.PageData{
+		Title:            "Edit " + restaurant.Name,
+		Restaurant:       restaurant,
+		Notice:           googleRefreshNotice(r.URL.Query().Get("google_refresh")),
+		ReturnVisitID:    returnVisitID,
+		PlacesConfigured: h.placesConfigured(),
+	}
+	if !restaurant.HasGooglePlace() {
+		// The "Link to Google place" search starts from what we know of the restaurant.
+		data.PlaceQuery, data.PlaceNear = restaurant.Name, valueOrEmpty(restaurant.City)
+	}
+	return data, nil
 }
 
 func (h *Handler) restaurantReturnVisitID(r *http.Request, restaurantID uuid.UUID) (string, error) {

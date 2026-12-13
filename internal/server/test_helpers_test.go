@@ -14,6 +14,11 @@ import (
 
 func newAuthenticatedTestRouter(t *testing.T, store repository.DinerStore) (http.Handler, string) {
 	t.Helper()
+	return newAuthenticatedTestRouterWithPlaces(t, store, places.NewClient(""))
+}
+
+func newAuthenticatedTestRouterWithPlaces(t *testing.T, store repository.DinerStore, placesClient *places.Client) (http.Handler, string) {
+	t.Helper()
 	authService := auth.NewService(auth.NewMemoryRepository(), time.Hour, nil)
 	user, err := authService.CreateOrUpdateUser(context.Background(), &auth.GoogleClaims{
 		Sub:           "test-google-user",
@@ -29,7 +34,7 @@ func newAuthenticatedTestRouter(t *testing.T, store repository.DinerStore) (http
 		t.Fatal(err)
 	}
 	cfg := &config.Config{SecureCookies: false, AuthSessionTTL: time.Hour}
-	return New(cfg, store, places.NewClient(""), authService, nil).Router(), token
+	return New(cfg, store, placesClient, authService, nil).Router(), token
 }
 
 func setSameOrigin(req *http.Request) {

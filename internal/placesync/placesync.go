@@ -49,6 +49,18 @@ func MetadataFromPlace(place places.Place) model.GoogleRestaurantMetadata {
 	return metadata
 }
 
+// LinkFromPlace is the Google values a restaurant takes when it is linked to
+// the place with this ID.
+func LinkFromPlace(placeID string, place places.Place) model.GooglePlaceLink {
+	return model.GooglePlaceLink{
+		PlaceID:  strings.TrimSpace(placeID),
+		Name:     strings.TrimSpace(place.DisplayName.Text),
+		Address:  strings.TrimSpace(place.Address),
+		City:     places.City(place),
+		Metadata: MetadataFromPlace(place),
+	}
+}
+
 // SuggestsClosure reports whether Google Places says the place is permanently
 // closed. It only suggests: nothing is hidden until someone marks the
 // restaurant closed.

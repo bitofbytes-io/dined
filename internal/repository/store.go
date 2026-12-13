@@ -36,6 +36,12 @@ type DinerStore interface {
 	CreateVisit(context.Context, model.VisitInput) (*uuid.UUID, error)
 	UpdateVisit(context.Context, uuid.UUID, model.VisitInput) error
 	UpdateRestaurantGoogleMetadata(context.Context, uuid.UUID, model.GoogleRestaurantMetadata) error
+	// LinkRestaurantGooglePlace sets the restaurant's Google place ID and
+	// overwrites its Google-sourced fields with the link's non-empty values.
+	// It returns a *model.PlaceConflictError when another restaurant owns the
+	// place or this one is linked to a different place, and
+	// model.ErrRestaurantNotFound for an unknown restaurant.
+	LinkRestaurantGooglePlace(context.Context, uuid.UUID, model.GooglePlaceLink) error
 	DeleteVisit(context.Context, uuid.UUID) error
 	DeleteRestaurantIfUnvisited(context.Context, uuid.UUID) (bool, error)
 	UpdateRestaurant(context.Context, uuid.UUID, model.RestaurantInput) error

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -120,6 +121,68 @@ func (h *Handler) LogPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.render(w, "log", r, data)
+}
+
+// overlayLogPlace puts a Google place's values (see ui.LogPlaceValues) in the
+// restaurant fields of a log form.
+func overlayLogPlace(data *ui.PageData, values url.Values) {
+	data.PrefillName = values.Get("restaurant_name")
+	data.PrefillAddress = values.Get("address")
+	data.PrefillCity = values.Get("city")
+	data.PrefillLatitude = values.Get("latitude")
+	data.PrefillLongitude = values.Get("longitude")
+	data.PrefillPhone = values.Get("phone")
+	data.PrefillWebsite = values.Get("website")
+	data.PrefillPlaceID = values.Get("google_place_id")
+	data.PrefillGoogleRating = values.Get("google_rating")
+	data.PrefillGooglePriceLevel = values.Get("google_price_level")
+	data.PrefillCategory = values.Get("category")
+	data.PrefillPriceLevel, _ = strconv.Atoi(values.Get("price_level"))
+}
+
+// LogLookup is "Find on Google" on the log form. The form is posted whole, so
+// the dine in progress (ratings, notes, tags, photos) comes back with the
+// results, or with the chosen place in its restaurant fields.
+func (h *Handler) LogLookup(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Invalid form", http.StatusBadRequest)
+		return
+	}
+	typed, search, withinLimit := readLookupSearch(r.PostForm)
+	data, err := h.logData(r)
+	if err != nil {
+		h.error(w, "log lookup", err)
+		return
+	}
+	overlayLogPostForm(&data, r)
+	chosen := r.URL.Query()
+	switch {
+	case chosen.Get("google_place_id") != "":
+		overlayLogPlace(&data, chosen)
+		data.PrefillRestaurantID = ""
+	case !withinLimit:
+		data.PlaceQuery, data.PlaceNear, data.MapsLink = typed.Query, typed.Near, typed.Link
+		data.Error = placeSearchTooLongMessage
+	case data.PlacesConfigured:
+		h.addLogLookup(&data, r, search)
+	}
+	h.render(w, "log", r, data)
+}
+
+// addLogLookup runs a submitted lookup. A pasted link that resolves fills the
+// restaurant fields at once; anything else lists the places found.
+func (h *Handler) addLogLookup(data *ui.PageData, r *http.Request, search placeSearch) {
+	if !search.Submitted() {
+		return
+	}
+	found, fromLink, message := h.findGooglePlaces(r.Context(), search)
+	if fromLink && len(found) == 1 {
+		overlayLogPlace(data, ui.LogPlaceValues(found[0]))
+		data.PrefillRestaurantID = ""
+		return
+	}
+	data.PlaceQuery, data.PlaceNear, data.MapsLink = search.Query, search.Near, search.Link
+	data.Places, data.PlaceStatus = found, message
 }
 
 func (h *Handler) CreateVisit(w http.ResponseWriter, r *http.Request) {
@@ -258,27 +321,16 @@ func (h *Handler) logData(r *http.Request) (ui.PageData, error) {
 	if err != nil {
 		return ui.PageData{}, err
 	}
-	prefillPrice, _ := strconv.Atoi(r.URL.Query().Get("price_level"))
 	data := ui.PageData{
-		Title:                   "Log a Dine",
-		People:                  people,
-		Tags:                    tags,
-		Restaurants:             restaurants,
-		PrefillName:             r.URL.Query().Get("restaurant_name"),
-		PrefillAddress:          r.URL.Query().Get("address"),
-		PrefillCity:             r.URL.Query().Get("city"),
-		PrefillLatitude:         r.URL.Query().Get("latitude"),
-		PrefillLongitude:        r.URL.Query().Get("longitude"),
-		PrefillPhone:            r.URL.Query().Get("phone"),
-		PrefillWebsite:          r.URL.Query().Get("website"),
-		PrefillPlaceID:          r.URL.Query().Get("google_place_id"),
-		PrefillGoogleRating:     r.URL.Query().Get("google_rating"),
-		PrefillGooglePriceLevel: r.URL.Query().Get("google_price_level"),
-		PrefillCategory:         r.URL.Query().Get("category"),
-		PrefillPriceLevel:       prefillPrice,
-		PrefillPickerID:         ui.EverybodyPickerValue,
-		PrefillRestaurantID:     r.URL.Query().Get("restaurant_id"),
+		Title:               "Log a Dine",
+		People:              people,
+		Tags:                tags,
+		Restaurants:         restaurants,
+		PrefillPickerID:     ui.EverybodyPickerValue,
+		PrefillRestaurantID: r.URL.Query().Get("restaurant_id"),
+		PlacesConfigured:    h.placesConfigured(),
 	}
+	overlayLogPlace(&data, r.URL.Query())
 	return data, h.addWantToTryLogPrefill(r, &data)
 }
 
