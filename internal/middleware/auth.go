@@ -74,7 +74,7 @@ func Auth(authService *auth.Service, secureCookies bool) func(http.Handler) http
 }
 
 func SetSessionCookie(w http.ResponseWriter, token string, secure bool, ttl time.Duration) {
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // G124: Secure follows SECURE_COOKIES so local HTTP development works
 		Name:     CookieName,
 		Value:    token,
 		Path:     "/",
@@ -141,7 +141,7 @@ func redirectToLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func clearCookie(w http.ResponseWriter, secure bool) {
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // G124: Secure follows SECURE_COOKIES so local HTTP development works
 		Name:     CookieName,
 		Value:    "",
 		Path:     "/",

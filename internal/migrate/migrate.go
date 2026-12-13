@@ -47,7 +47,7 @@ func applyWithTimeout(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS, timeo
 	}
 
 	db := stdlib.OpenDBFromPool(pool)
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	provider, err := goose.NewProvider(goose.DialectPostgres, db, fsys, goose.WithSessionLocker(sessionDeadlines{SessionLocker: locker, lockTimeout: lockTimeout, unlockTimeout: unlockTimeout}))
 	if err != nil {

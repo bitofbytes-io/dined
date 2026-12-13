@@ -177,7 +177,7 @@ func (c *Client) Details(ctx context.Context, placeID string) (*Place, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode >= 300 {
 		data, _ := io.ReadAll(io.LimitReader(res.Body, 2048))
 		return nil, &detailsStatusError{status: res.StatusCode, body: string(data)}
@@ -212,7 +212,7 @@ func (c *Client) StaticMap(ctx context.Context, request StaticMapRequest) (*Stat
 		}
 		return nil, fmt.Errorf("google static map request failed")
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode >= 300 {
 		data, _ := io.ReadAll(io.LimitReader(res.Body, 2048))
 		return nil, fmt.Errorf("google static map status %d: %s", res.StatusCode, string(data))
@@ -303,7 +303,7 @@ func (c *Client) postSearch(ctx context.Context, endpoint string, body any) ([]P
 	if err != nil {
 		return nil, err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode >= 300 {
 		data, _ := io.ReadAll(io.LimitReader(res.Body, 2048))
 		return nil, fmt.Errorf("google places search status %d: %s", res.StatusCode, string(data))

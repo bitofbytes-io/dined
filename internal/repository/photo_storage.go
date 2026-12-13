@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"image/jpeg"
 	"time"
@@ -106,7 +107,7 @@ func (s *Store) AuditPhotos(ctx context.Context, maxRows int, emit func(PhotoAud
 	if err != nil {
 		return 0, err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err = tx.Exec(ctx, `SET LOCAL statement_timeout='30s'; SET LOCAL lock_timeout='2s'`); err != nil {
 		return 0, err
 	}
@@ -205,12 +206,12 @@ func (s *Store) backfillPhoto(ctx context.Context, id uuid.UUID) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err = tx.Exec(ctx, `SET LOCAL statement_timeout='30s'; SET LOCAL lock_timeout='2s'`); err != nil {
 		return false, err
 	}
 	p, err := scanStoredPhoto(tx.QueryRow(ctx, `SELECT `+auditPhotoColumns(true)+` FROM visit_photos WHERE id=$1 AND `+missingPhotoBytes+` FOR UPDATE`, id), true)
-	if err == pgx.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {

@@ -174,7 +174,7 @@ func redirectTarget(ctx context.Context, transport http.RoundTripper, current *u
 		}
 		return nil, fmt.Errorf("google maps link request failed")
 	}
-	res.Body.Close()
+	_ = res.Body.Close()
 	if res.StatusCode == http.StatusTooManyRequests || res.StatusCode >= 500 {
 		// A rate limit or outage says nothing about the link, so it is a failed
 		// lookup to retry, not a link to check.

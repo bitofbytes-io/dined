@@ -166,7 +166,7 @@ func (h *Handler) CreateVisit(w http.ResponseWriter, r *http.Request) {
 	}
 	uploadResult = metrics.ResultSuccess
 	slog.Info("visit created", "visit_id", visitID, "picker_id", pickerLogValue(input.PickerID), "rating_count", len(input.Ratings), "tag_count", len(input.TagIDs), "photo_count", len(input.Photos))
-	http.Redirect(w, r, h.createdVisitURL(r, *visitID), http.StatusSeeOther)
+	http.Redirect(w, r, h.createdVisitURL(r, *visitID), http.StatusSeeOther) //nolint:gosec // G710: redirect target is a server-relative path with a fixed prefix
 }
 
 func (h *Handler) EditVisitPage(w http.ResponseWriter, r *http.Request) {
@@ -228,7 +228,7 @@ func (h *Handler) UpdateVisit(w http.ResponseWriter, r *http.Request) {
 	}
 	uploadResult = metrics.ResultSuccess
 	slog.Info("visit updated", "visit_id", id, "picker_id", pickerLogValue(input.PickerID), "rating_count", len(input.Ratings), "tag_count", len(input.TagIDs), "photo_count", len(input.Photos))
-	http.Redirect(w, r, h.dinesVisitURL(r, id), http.StatusSeeOther)
+	http.Redirect(w, r, h.dinesVisitURL(r, id), http.StatusSeeOther) //nolint:gosec // G710: redirect target is a server-relative path with a fixed prefix
 }
 
 func (h *Handler) DeleteVisit(w http.ResponseWriter, r *http.Request) {

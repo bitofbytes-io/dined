@@ -21,7 +21,7 @@ func (s *Store) CreateVisit(ctx context.Context, input model.VisitInput) (*uuid.
 	if err != nil {
 		return nil, fmt.Errorf("begin create visit: %w", err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 
 	if err := checkPicker(ctx, tx, input.PickerID); err != nil {
 		return nil, err
@@ -303,7 +303,7 @@ func (s *Store) UpdateVisit(ctx context.Context, id uuid.UUID, input model.Visit
 	if err != nil {
 		return fmt.Errorf("begin update visit: %w", err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 
 	if err := checkPicker(ctx, tx, input.PickerID); err != nil {
 		return err

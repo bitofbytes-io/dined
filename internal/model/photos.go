@@ -106,8 +106,8 @@ func PrepareVisitPhoto(ctx context.Context, raw string) (original, thumbnail []b
 					blue += uint64(b)
 				}
 			}
-			count := uint64((x1 - x0) * (y1 - y0))
-			thumb.SetRGBA(x, y, color.RGBA{uint8(red / count >> 8), uint8(green / count >> 8), uint8(blue / count >> 8), 255})
+			count := uint64((x1 - x0) * (y1 - y0))                                                                             //nolint:gosec // G115: bounded by image dimensions and 8-bit channel math
+			thumb.SetRGBA(x, y, color.RGBA{uint8(red / count >> 8), uint8(green / count >> 8), uint8(blue / count >> 8), 255}) //nolint:gosec // G115: bounded by image dimensions and 8-bit channel math
 		}
 	}
 	var encoded bytes.Buffer

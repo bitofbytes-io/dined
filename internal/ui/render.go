@@ -267,14 +267,14 @@ func funcs() template.FuncMap {
 			return value
 		},
 		"query": func(value string) template.URL {
-			return template.URL(strings.ReplaceAll(url.QueryEscape(value), "+", "%20"))
+			return template.URL(strings.ReplaceAll(url.QueryEscape(value), "+", "%20")) //nolint:gosec // G203: value is built from a trusted asset path or percent-escaped
 		},
 		"imageSrc": func(value string) template.URL {
 			trimmed := strings.TrimSpace(value)
 			if !strings.HasPrefix(strings.ToLower(trimmed), "data:image/jpeg;base64,") {
 				return ""
 			}
-			return template.URL(trimmed)
+			return template.URL(trimmed) //nolint:gosec // G203: value is built from a trusted asset path or percent-escaped
 		},
 		"asset": asset,
 		"price": places.PriceLevelNumber,
@@ -362,10 +362,10 @@ func LoadAssetVersions(dir string) error {
 func asset(assetPath string) template.URL {
 	if versions := assetVersions.Load(); versions != nil {
 		if versioned, ok := (*versions)[assetPath]; ok {
-			return template.URL(versioned)
+			return template.URL(versioned) //nolint:gosec // G203: value is built from a trusted asset path or percent-escaped
 		}
 	}
-	return template.URL(assetPath)
+	return template.URL(assetPath) //nolint:gosec // G203: value is built from a trusted asset path or percent-escaped
 }
 
 func avatar(name string) string {

@@ -125,9 +125,10 @@ func TestRouterSecurityHeaders(t *testing.T) {
 							t.Errorf("photo ETag = %q", got)
 						}
 						want := photoJPEG
-						if tc.status == http.StatusNotModified {
+						switch tc.status {
+						case http.StatusNotModified:
 							want = nil
-						} else if tc.status == http.StatusPartialContent {
+						case http.StatusPartialContent:
 							want = photoJPEG[:4]
 						}
 						if !bytes.Equal(rec.Body.Bytes(), want) {

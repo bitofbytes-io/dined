@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"github.com/google/uuid"
 	"image/jpeg"
@@ -73,7 +74,7 @@ func TestPrepareVisitPhotoCancellation(t *testing.T) {
 	defer func() { <-photoDecoders; <-photoDecoders }()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, _, err := PrepareVisitPhoto(ctx, testutil.PhotoURI(1)); err != context.Canceled {
+	if _, _, err := PrepareVisitPhoto(ctx, testutil.PhotoURI(1)); !errors.Is(err, context.Canceled) {
 		t.Fatalf("error=%v", err)
 	}
 }
@@ -150,7 +151,7 @@ func TestPreparedVisitRevalidatesChangedInput(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err = replaced.Prepare(ctx); err != context.Canceled {
+	if _, err = replaced.Prepare(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatal("cached preparation ignored cancellation", err)
 	}
 }

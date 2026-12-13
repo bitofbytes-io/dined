@@ -78,7 +78,7 @@ func (h *Handler) DeleteRestaurant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	slog.Info("restaurant deleted", "restaurant_id", id)
-	http.Redirect(w, r, searchRedirect(r.FormValue("q")), http.StatusSeeOther)
+	http.Redirect(w, r, searchRedirect(r.FormValue("q")), http.StatusSeeOther) //nolint:gosec // G710: redirect target is a server-relative path with a fixed prefix
 }
 
 func (h *Handler) UpdateRestaurant(w http.ResponseWriter, r *http.Request) {
@@ -108,10 +108,10 @@ func (h *Handler) UpdateRestaurant(w http.ResponseWriter, r *http.Request) {
 	}
 	slog.Info("restaurant updated", "restaurant_id", id, "is_chain", input.IsChain, "closed", input.Closed)
 	if returnVisitID != "" {
-		http.Redirect(w, r, "/visits/"+returnVisitID+"/edit", http.StatusSeeOther)
+		http.Redirect(w, r, "/visits/"+returnVisitID+"/edit", http.StatusSeeOther) //nolint:gosec // G710: redirect target is a server-relative path with a fixed prefix
 		return
 	}
-	http.Redirect(w, r, "/restaurants/"+id.String(), http.StatusSeeOther)
+	http.Redirect(w, r, "/restaurants/"+id.String(), http.StatusSeeOther) //nolint:gosec // G710: redirect target is a server-relative path with a fixed prefix
 }
 
 func (h *Handler) ToggleChain(w http.ResponseWriter, r *http.Request) {
@@ -126,7 +126,7 @@ func (h *Handler) ToggleChain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	slog.Info("restaurant chain flag updated", "restaurant_id", id, "is_chain", isChain)
-	http.Redirect(w, r, "/restaurants/"+id.String(), http.StatusSeeOther)
+	http.Redirect(w, r, "/restaurants/"+id.String(), http.StatusSeeOther) //nolint:gosec // G710: redirect target is a server-relative path with a fixed prefix
 }
 
 func (h *Handler) RefreshRestaurantGoogle(w http.ResponseWriter, r *http.Request) {
