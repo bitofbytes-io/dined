@@ -362,10 +362,10 @@ func LoadAssetVersions(dir string) error {
 func asset(assetPath string) template.URL {
 	if versions := assetVersions.Load(); versions != nil {
 		if versioned, ok := (*versions)[assetPath]; ok {
-			return template.URL(versioned) //nolint:gosec // G203: value is built from a trusted asset path or percent-escaped
+			return template.URL(versioned) //nolint:gosec // G203: versioned is a /static/ file name from the startup directory scan plus a numeric ?v= suffix
 		}
 	}
-	return template.URL(assetPath) //nolint:gosec // G203: value is built from a trusted asset path or percent-escaped
+	return template.URL(assetPath) //nolint:gosec // G203: assetPath is a fixed template-literal /static/ path, not user input
 }
 
 func avatar(name string) string {
