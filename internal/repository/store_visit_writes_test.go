@@ -158,14 +158,55 @@ func TestPostgresCreateVisitFillsChosenRestaurantAddress(t *testing.T) {
 // rejected, rather than keeping that ID and filling its own place's metadata.
 func TestPostgresChosenRestaurantPlaceCheckWaitsForConcurrentLink(t *testing.T) {
 	store := postgresStore(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
+	input := postgresVisitInput(t, store, "Contested Diner")
+	first := createTestVisit(t, store, input)
+	input.RestaurantID = &first.Restaurant.ID
+	input.GooglePlaceID = "place-second"
+	input.GoogleMetadata = googleOwnedMetadata()
 
-	firstID, err := store.CreateVisit(ctx, postgresVisitInput(t, store, "Contested Diner"))
+	_, err := createVisitDuringPlaceLink(t, store, first.Restaurant.ID, "place-first", input)
+	var conflict *model.PlaceConflictError
+	if !errors.As(err, &conflict) || conflict.Owner != "" {
+		t.Fatalf("CreateVisit error = %v, want PlaceConflictError for the now-linked restaurant", err)
+	}
+	after := visitByID(t, store, first.ID).Restaurant
+	if after.GooglePlaceID == nil || *after.GooglePlaceID != "place-first" || after.Phone != nil || after.Latitude != nil {
+		t.Fatalf("restaurant should keep the first place and gain no other metadata: %#v", after)
+	}
+}
+
+// With no RestaurantID, the name and address match must be rechecked after
+// the first link commits, so the second place gets its own restaurant.
+func TestPostgresCreateVisitRechecksNameAndAddressAfterConcurrentLink(t *testing.T) {
+	store := postgresStore(t)
+	input := postgresVisitInput(t, store, "Contested Diner")
+	input.Address = "5 Elm Street"
+	original := createTestVisit(t, store, input)
+	input.GooglePlaceID = "place-second"
+	input.GoogleMetadata.Phone = "919-555-0199"
+
+	visitID, err := createVisitDuringPlaceLink(t, store, original.Restaurant.ID, "place-first", input)
 	if err != nil {
 		t.Fatal(err)
 	}
-	chosen := visitByID(t, store, *firstID).Restaurant
+	first := visitByID(t, store, original.ID).Restaurant
+	if first.ID != original.Restaurant.ID || valueOrEmpty(first.GooglePlaceID) != "place-first" || first.Phone != nil {
+		t.Errorf("first visit got restaurant %s, place %q, phone %q, want %s with place-first and no phone",
+			first.ID, valueOrEmpty(first.GooglePlaceID), valueOrEmpty(first.Phone), original.Restaurant.ID)
+	}
+	second := visitByID(t, store, *visitID).Restaurant
+	if second.ID == first.ID || valueOrEmpty(second.GooglePlaceID) != input.GooglePlaceID || valueOrEmpty(second.Phone) != input.GoogleMetadata.Phone {
+		t.Errorf("second visit got restaurant %s, place %q, phone %q, want a separate restaurant with %q and %q",
+			second.ID, valueOrEmpty(second.GooglePlaceID), valueOrEmpty(second.Phone), input.GooglePlaceID, input.GoogleMetadata.Phone)
+	}
+}
+
+// createVisitDuringPlaceLink commits the link only once CreateVisit is
+// blocked on the uncommitted change to the restaurant.
+func createVisitDuringPlaceLink(t *testing.T, store *Store, restaurantID uuid.UUID, placeID string, input model.VisitInput) (*uuid.UUID, error) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
 
 	racer, err := pgx.ConnectConfig(ctx, store.pool.Config().ConnConfig.Copy())
 	if err != nil {
@@ -178,18 +219,18 @@ func TestPostgresChosenRestaurantPlaceCheckWaitsForConcurrentLink(t *testing.T) 
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
 	racerPID := backendPID(ctx, t, racer)
-	if _, err := tx.Exec(ctx, `UPDATE restaurants SET google_place_id = 'place-first' WHERE id = $1`, chosen.ID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE restaurants SET google_place_id = $2 WHERE id = $1`, restaurantID, placeID); err != nil {
 		t.Fatal(err)
 	}
 
-	input := postgresVisitInput(t, store, "Contested Diner")
-	input.RestaurantID = &chosen.ID
-	input.GooglePlaceID = "place-second"
-	input.GoogleMetadata = googleOwnedMetadata()
-	done := make(chan error, 1)
+	type result struct {
+		id  *uuid.UUID
+		err error
+	}
+	done := make(chan result, 1)
 	go func() {
-		_, err := store.CreateVisit(ctx, input)
-		done <- err
+		id, err := store.CreateVisit(ctx, input)
+		done <- result{id, err}
 	}()
 
 	observer, err := pgx.ConnectConfig(ctx, store.pool.Config().ConnConfig.Copy())
@@ -202,12 +243,6 @@ func TestPostgresChosenRestaurantPlaceCheckWaitsForConcurrentLink(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	var conflict *model.PlaceConflictError
-	if err := <-done; !errors.As(err, &conflict) || conflict.Owner != "" {
-		t.Fatalf("CreateVisit error = %v, want PlaceConflictError for the now-linked restaurant", err)
-	}
-	after := visitByID(t, store, *firstID).Restaurant
-	if after.GooglePlaceID == nil || *after.GooglePlaceID != "place-first" || after.Phone != nil || after.Latitude != nil {
-		t.Fatalf("restaurant should keep the first place and gain no other metadata: %#v", after)
-	}
+	got := <-done
+	return got.id, got.err
 }
