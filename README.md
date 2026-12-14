@@ -180,4 +180,6 @@ make run-postgres # persistent local run
 make test
 ```
 
+`make lint` runs [golangci-lint](https://golangci-lint.run) with the checks in `.golangci.yml` (staticcheck, errcheck, gosec, govet, errorlint, bodyclose, ineffassign, unused, and a gofmt check). The version is pinned once as `GOLANGCI_LINT_VERSION` in the `Makefile`, which CI also uses through `make lint`, and Renovate tracks it. Where a finding is a deliberate choice, annotate it with `//nolint:<linter> // <reason>`.
+
 `make run-postgres` applies pending migrations on startup. Use `make migrate`, `make migrate-status`, and `make migrate-down` for manual database maintenance with the goose CLI when `DATABASE_URL` is configured.

@@ -133,7 +133,7 @@ func assertClosedRestaurantsLeaveSpinnerAndWantToTry(t *testing.T, store DinerSt
 		before := closingDate(time.Now())
 		closed := setRestaurantClosed(t, store, found[0].ID, true)
 		after := closingDate(time.Now())
-		if !closed.IsClosed() || !(closed.ClosedAt.Equal(before) || closed.ClosedAt.Equal(after)) {
+		if !closed.IsClosed() || (!closed.ClosedAt.Equal(before) && !closed.ClosedAt.Equal(after)) {
 			t.Fatalf("%s closed at %v, want %v or %v", name, closed.ClosedAt, before, after)
 		}
 	}

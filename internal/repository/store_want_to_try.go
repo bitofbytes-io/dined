@@ -68,7 +68,7 @@ func (s *Store) SaveWantToTry(ctx context.Context, input model.WantToTryInput) (
 	if err != nil {
 		return nil, fmt.Errorf("begin save want to try: %w", err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 
 	if err := checkPicker(ctx, tx, input.SuggestedByID); err != nil {
 		return nil, err

@@ -49,7 +49,7 @@ func TestPostgresPhotoBackfillPreservesOldWriterRows(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer tx.Rollback(ctx)
+		defer func() { _ = tx.Rollback(ctx) }()
 		rows, err := tx.Query(ctx, `SELECT id,visit_id,data_uri,content_type,byte_count,sort_order,created_at FROM visit_photos WHERE visit_id=$1 ORDER BY sort_order,created_at,id`, *id)
 		if err != nil {
 			t.Fatal(err)
@@ -290,7 +290,7 @@ func TestPostgresPhotoBackfillRespectsConcurrentRowLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err = tx.Exec(ctx, `SELECT id FROM visit_photos WHERE id=$1 FOR UPDATE`, record.ID); err != nil {
 		t.Fatal(err)
 	}

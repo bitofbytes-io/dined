@@ -41,7 +41,7 @@ func (h *Handler) StartGoogleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // G124: Secure follows SECURE_COOKIES so local HTTP development works
 		Name:     oauthStateCookieName,
 		Value:    state,
 		Path:     "/api/auth",
@@ -200,7 +200,7 @@ func containsUnsafeRedirectCharacters(value string) bool {
 }
 
 func clearOAuthStateCookie(w http.ResponseWriter, secure bool) {
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // G124: Secure follows SECURE_COOKIES so local HTTP development works
 		Name:     oauthStateCookieName,
 		Value:    "",
 		Path:     "/api/auth",

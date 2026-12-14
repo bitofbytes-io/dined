@@ -21,6 +21,9 @@ TAG ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo dev)
 
 -include local.mk
 
+# renovate: datasource=github-releases depName=golangci/golangci-lint
+GOLANGCI_LINT_VERSION := v2.16.0
+
 dev: ## Run local visual preview with memory storage and no database
 	APP_ENV=development DATA_STORE=memory PORT=$(PORT) GOOGLE_PLACES_API_KEY="$(GOOGLE_PLACES_API_KEY)" AUTH_GOOGLE_CLIENT_ID="$(AUTH_GOOGLE_CLIENT_ID)" AUTH_GOOGLE_CLIENT_SECRET="$(AUTH_GOOGLE_CLIENT_SECRET)" AUTH_GOOGLE_REDIRECT_URL="$(AUTH_GOOGLE_REDIRECT_URL)" AUTH_GOOGLE_ALLOWED_EMAILS="$(AUTH_GOOGLE_ALLOWED_EMAILS)" AUTH_GOOGLE_ALLOWED_DOMAINS="$(AUTH_GOOGLE_ALLOWED_DOMAINS)" AUTH_SESSION_TTL="$(AUTH_SESSION_TTL)" SECURE_COOKIES=false go run ./cmd/dined
 
@@ -50,13 +53,8 @@ migrate-status: ## Show migration status
 test: ## Run Go tests with the race detector
 	go test -race -v ./...
 
-lint: ## Check Go formatting and run Staticcheck
-	@files="$$(gofmt -l .)" || exit $$?; \
-	if [ -n "$$files" ]; then \
-		printf 'Go files need formatting:\n%s\n' "$$files" >&2; \
-		exit 1; \
-	fi
-	GOTOOLCHAIN=$$(go env GOVERSION) go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+lint: ## Run golangci-lint (staticcheck, errcheck, gosec, govet, errorlint, bodyclose, ineffassign, unused, gofmt)
+	GOTOOLCHAIN=$$(go env GOVERSION) go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run
 
 docker-build: ## Build the Docker image locally
 	docker build -t $(REGISTRY)/$(IMAGE_REPO):$(TAG) .

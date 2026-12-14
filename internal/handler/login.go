@@ -18,7 +18,7 @@ func (h *Handler) LoginPage(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	slog.Info("login requested", "provider", "google")
-	http.Redirect(w, r, googleLoginPath(r.FormValue("redirect")), http.StatusSeeOther)
+	http.Redirect(w, r, googleLoginPath(r.FormValue("redirect")), http.StatusSeeOther) //nolint:gosec // G710: redirect target is a server-relative path with a fixed prefix
 }
 
 func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {

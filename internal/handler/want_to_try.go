@@ -142,7 +142,7 @@ func (h *Handler) SaveWantToTry(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	http.Redirect(w, r, "/want-to-try?saved="+id.String(), http.StatusSeeOther)
+	http.Redirect(w, r, "/want-to-try?saved="+id.String(), http.StatusSeeOther) //nolint:gosec // G710: redirect target is a server-relative path with a fixed prefix
 }
 
 // wantToTrySaveError answers the save sheet with the message alone, and

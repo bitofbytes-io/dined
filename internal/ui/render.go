@@ -273,14 +273,14 @@ func funcs() template.FuncMap {
 			return value
 		},
 		"query": func(value string) template.URL {
-			return template.URL(strings.ReplaceAll(url.QueryEscape(value), "+", "%20"))
+			return template.URL(strings.ReplaceAll(url.QueryEscape(value), "+", "%20")) //nolint:gosec // G203: value is percent-escaped by url.QueryEscape
 		},
 		"imageSrc": func(value string) template.URL {
 			trimmed := strings.TrimSpace(value)
 			if !strings.HasPrefix(strings.ToLower(trimmed), "data:image/jpeg;base64,") {
 				return ""
 			}
-			return template.URL(trimmed)
+			return template.URL(trimmed) //nolint:gosec // G203: fixed JPEG data-URL prefix is checked above; html/template still escapes attribute values
 		},
 		"asset": asset,
 		"price": places.PriceLevelNumber,
@@ -370,10 +370,10 @@ func LoadAssetVersions(dir string) error {
 func asset(assetPath string) template.URL {
 	if versions := assetVersions.Load(); versions != nil {
 		if versioned, ok := (*versions)[assetPath]; ok {
-			return template.URL(versioned)
+			return template.URL(versioned) //nolint:gosec // G203: versioned is a /static/ file name from the startup directory scan plus a numeric ?v= suffix
 		}
 	}
-	return template.URL(assetPath)
+	return template.URL(assetPath) //nolint:gosec // G203: assetPath is a fixed template-literal /static/ path, not user input
 }
 
 func avatar(name string) string {

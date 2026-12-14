@@ -33,18 +33,18 @@ func postgresStoreWithTracer(t *testing.T, tracer pgx.QueryTracer) *Store {
 		t.Fatal(err)
 	}
 	if err := ensureTestPgcrypto(ctx, admin); err != nil {
-		admin.Close(ctx)
+		_ = admin.Close(ctx)
 		t.Fatal(err)
 	}
 	schema := "dined_test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
 	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
-		admin.Close(ctx)
+		_ = admin.Close(ctx)
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		defer admin.Close(ctx)
+		defer func() { _ = admin.Close(ctx) }()
 		if _, err := admin.Exec(ctx, "DROP SCHEMA "+schema+" CASCADE"); err != nil {
 			t.Error(err)
 		}

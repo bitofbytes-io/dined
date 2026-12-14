@@ -174,12 +174,12 @@ func TestPostgresCreateVisitUpsertsConcurrentPlaceIDInsert(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer racer.Close(context.Background())
+	defer func() { _ = racer.Close(context.Background()) }()
 	tx, err := racer.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(context.Background())
+	defer func() { _ = tx.Rollback(context.Background()) }()
 	racerPID := backendPID(ctx, t, racer)
 	var racerID uuid.UUID
 	if err := tx.QueryRow(ctx, `
@@ -208,7 +208,7 @@ func TestPostgresCreateVisitUpsertsConcurrentPlaceIDInsert(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer observer.Close(context.Background())
+	defer func() { _ = observer.Close(context.Background()) }()
 	waitForBlockedBy(ctx, t, observer, racerPID, "CreateVisit never blocked on the conflicting restaurant insert")
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
@@ -293,12 +293,12 @@ func TestPostgresChosenRestaurantPlaceCheckWaitsForConcurrentLink(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer racer.Close(context.Background())
+	defer func() { _ = racer.Close(context.Background()) }()
 	tx, err := racer.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(context.Background())
+	defer func() { _ = tx.Rollback(context.Background()) }()
 	racerPID := backendPID(ctx, t, racer)
 	if _, err := tx.Exec(ctx, `UPDATE restaurants SET google_place_id = 'place-first' WHERE id = $1`, chosen.ID); err != nil {
 		t.Fatal(err)
@@ -318,7 +318,7 @@ func TestPostgresChosenRestaurantPlaceCheckWaitsForConcurrentLink(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer observer.Close(context.Background())
+	defer func() { _ = observer.Close(context.Background()) }()
 	waitForBlockedBy(ctx, t, observer, racerPID, "CreateVisit never waited on the restaurant being linked")
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)

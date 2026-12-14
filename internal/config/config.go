@@ -145,7 +145,7 @@ func getEnvOrFile(key, defaultPath string) (string, error) {
 }
 
 func readSecret(path, name string) (string, error) {
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) //nolint:gosec // G304: path comes from operator-set configuration, not request input
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return "", nil
