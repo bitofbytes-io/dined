@@ -302,8 +302,6 @@ func funcs() template.FuncMap {
 		},
 		"logPlaceLink":       LogPlaceURL,
 		"logUsePlacePath":    LogUsePlacePath,
-		"placeCategory":      places.Category,
-		"placeCity":          places.City,
 		"prefillRatingValue": prefillRatingValue,
 		"prefillTagChecked":  prefillTagChecked,
 		"prefillHasRating":   prefillHasRating,
