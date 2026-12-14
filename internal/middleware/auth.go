@@ -37,11 +37,6 @@ func CurrentUser(r *http.Request, authService *auth.Service) *auth.User {
 func Auth(authService *auth.Service, secureCookies bool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if isPublicReadRequest(r) {
-				next.ServeHTTP(w, r)
-				return
-			}
-
 			cookie, err := r.Cookie(CookieName)
 			if err != nil || cookie.Value == "" {
 				if err == nil {
@@ -87,41 +82,6 @@ func SetSessionCookie(w http.ResponseWriter, token string, secure bool, ttl time
 
 func ClearSessionCookie(w http.ResponseWriter, secure bool) {
 	clearCookie(w, secure)
-}
-
-func isPublicReadRequest(r *http.Request) bool {
-	if !isSafeMethod(r.Method) {
-		return false
-	}
-	path := r.URL.Path
-	return path == "/" ||
-		path == "/dines" ||
-		path == "/trophy-case" ||
-		path == "/trophy-case/map.png" ||
-		isYearPagePath(path) ||
-		path == "/want-to-try" ||
-		path == "/where-to-eat" ||
-		path == "/health" ||
-		path == "/ready" ||
-		path == "/site.webmanifest" ||
-		path == "/favicon.ico" ||
-		// Dine photos appear on the public home, dines, and restaurant pages.
-		strings.HasPrefix(path, "/photos/") ||
-		isRestaurantPagePath(path) ||
-		strings.HasPrefix(path, "/static/")
-}
-
-// isRestaurantPagePath matches only the read-only /restaurants/{id} page, so
-// sub-pages such as /restaurants/{id}/edit still require a session.
-func isRestaurantPagePath(path string) bool {
-	id, ok := strings.CutPrefix(path, "/restaurants/")
-	return ok && id != "" && !strings.Contains(id, "/")
-}
-
-// isYearPagePath matches the read-only /year/{yyyy} page.
-func isYearPagePath(path string) bool {
-	year, ok := strings.CutPrefix(path, "/year/")
-	return ok && year != "" && !strings.Contains(year, "/")
 }
 
 func isSafeMethod(method string) bool {

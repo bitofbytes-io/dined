@@ -3,15 +3,66 @@ package server
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/bitofbytes-io/dined/internal/auth"
 	"github.com/bitofbytes-io/dined/internal/config"
+	"github.com/bitofbytes-io/dined/internal/model"
 	"github.com/bitofbytes-io/dined/internal/places"
 	"github.com/bitofbytes-io/dined/internal/repository"
+	"github.com/bitofbytes-io/dined/internal/testutil"
 )
+
+func TestRouterAnonymousAccess(t *testing.T) {
+	store := repository.NewMemoryStore()
+	visit := createVisit(t, store, model.VisitInput{
+		RestaurantName: "Diner",
+		Photos:         []model.VisitPhotoInput{{DataURI: testutil.PhotoURI(1)}},
+	})
+	router, _ := newAuthenticatedTestRouter(t, store)
+	restaurant := "/restaurants/" + visit.Restaurant.ID.String()
+	dine := "/visits/" + visit.ID.String()
+	photo := "/photos/" + visit.Photos[0].ID.String()
+
+	for _, tc := range []struct {
+		method string
+		status int
+		paths  []string
+	}{
+		{"GET", http.StatusOK, []string{
+			"/", "/dines", photo, restaurant, "/trophy-case", "/year/2025", "/want-to-try", "/where-to-eat?spin=1",
+		}},
+		{"HEAD", http.StatusOK, []string{photo}},
+		// The map handler is public even when the test server has no Places key.
+		{"GET", http.StatusServiceUnavailable, []string{"/trophy-case/map.png"}},
+		{"GET", http.StatusSeeOther, []string{
+			restaurant + "/edit", "/want-to-try/new", "/log", dine + "/edit", "/search?q=diner", "/nearby",
+		}},
+		{"POST", http.StatusUnauthorized, []string{
+			restaurant, restaurant + "/delete", restaurant + "/chain", restaurant + "/google-refresh", restaurant + "/google-link",
+			"/want-to-try", "/want-to-try/link", "/want-to-try/1/delete", "/log/lookup", "/visits", dine, dine + "/delete",
+		}},
+		{"GET", http.StatusNotFound, []string{
+			"/restaurants/", restaurant + "/", "/year/", "/year/2025/", "/year/2025/new", "/years", photo + "/edit",
+		}},
+		{"POST", http.StatusMethodNotAllowed, []string{"/dines", photo}},
+	} {
+		for _, path := range tc.paths {
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, httptest.NewRequest(tc.method, path, nil))
+			if rec.Code != tc.status {
+				t.Errorf("%s %s = %d, want %d", tc.method, path, rec.Code, tc.status)
+			}
+			if tc.status == http.StatusSeeOther && rec.Header().Get("Location") != "/login?redirect="+url.QueryEscape(path) {
+				t.Errorf("%s redirected to %q, want login with return path", path, rec.Header().Get("Location"))
+			}
+		}
+	}
+}
 
 type countingAuthRepository struct {
 	*auth.MemoryRepository

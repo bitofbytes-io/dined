@@ -19,21 +19,11 @@ function openPhotoPreview(button) {
     window.open(source, "_blank", "noopener");
     return;
   }
-  configurePreviewModal("Dine Photo", false);
   renderPhotoPreview();
   if (!modal.open) modal.showModal();
   if (typeof modal.focus === "function") {
     modal.focus({ preventScroll: true });
   }
-}
-
-function configurePreviewModal(title, isMap) {
-  var modal = document.getElementById("photo-preview-modal");
-  var titleNode = document.getElementById("photo-preview-title");
-  var actions = modal ? modal.querySelector(".photo-preview-actions") : null;
-  if (titleNode) titleNode.textContent = title;
-  if (actions) actions.hidden = Boolean(isMap);
-  if (modal) modal.classList.toggle("photo-preview-modal-map", Boolean(isMap));
 }
 
 function renderPhotoPreview() {
