@@ -126,6 +126,11 @@ func (h *Handler) LogPage(w http.ResponseWriter, r *http.Request) {
 // overlayLogPlace puts a Google place's values (see ui.LogPlaceValues) in the
 // restaurant fields of a log form.
 func overlayLogPlace(data *ui.PageData, values url.Values) {
+	overlayLogRestaurant(data, values)
+	data.PrefillPriceLevel, _ = strconv.Atoi(values.Get("price_level"))
+}
+
+func overlayLogRestaurant(data *ui.PageData, values url.Values) {
 	data.PrefillName = values.Get("restaurant_name")
 	data.PrefillAddress = values.Get("address")
 	data.PrefillCity = values.Get("city")
@@ -137,7 +142,6 @@ func overlayLogPlace(data *ui.PageData, values url.Values) {
 	data.PrefillGoogleRating = values.Get("google_rating")
 	data.PrefillGooglePriceLevel = values.Get("google_price_level")
 	data.PrefillCategory = values.Get("category")
-	data.PrefillPriceLevel, _ = strconv.Atoi(values.Get("price_level"))
 }
 
 // LogLookup is "Find on Google" on the log form. The form is posted whole, so
@@ -192,7 +196,7 @@ func (h *Handler) CreateVisit(w http.ResponseWriter, r *http.Request) {
 	}
 	uploadResult := metrics.ResultFailure
 	defer countPhotoUploads(r, &uploadResult)
-	input, err := h.visitInput(r)
+	input, err := parseVisitForm(r.Form, r.PostForm)
 	if errors.Is(err, errInvalidPicker) {
 		http.Error(w, invalidPickerMessage, http.StatusBadRequest)
 		return
@@ -262,7 +266,7 @@ func (h *Handler) UpdateVisit(w http.ResponseWriter, r *http.Request) {
 	}
 	uploadResult := metrics.ResultFailure
 	defer countPhotoUploads(r, &uploadResult)
-	input, err := h.visitInput(r)
+	input, err := parseVisitForm(r.Form, r.PostForm)
 	if errors.Is(err, errInvalidPicker) {
 		http.Error(w, invalidPickerMessage, http.StatusBadRequest)
 		return
@@ -370,17 +374,7 @@ func (h *Handler) renderLogError(w http.ResponseWriter, r *http.Request, message
 
 func overlayLogPostForm(data *ui.PageData, r *http.Request) {
 	data.PrefillRestaurantID = r.FormValue("restaurant_id")
-	data.PrefillName = r.FormValue("restaurant_name")
-	data.PrefillAddress = r.FormValue("address")
-	data.PrefillCity = r.FormValue("city")
-	data.PrefillLatitude = r.FormValue("latitude")
-	data.PrefillLongitude = r.FormValue("longitude")
-	data.PrefillPhone = r.FormValue("phone")
-	data.PrefillWebsite = r.FormValue("website")
-	data.PrefillPlaceID = r.FormValue("google_place_id")
-	data.PrefillGoogleRating = r.FormValue("google_rating")
-	data.PrefillGooglePriceLevel = r.FormValue("google_price_level")
-	data.PrefillCategory = r.FormValue("category")
+	overlayLogRestaurant(data, r.Form)
 	data.NowLocal = r.FormValue("visited_at")
 	data.PrefillPickerID = r.FormValue("picker_id")
 	if strings.TrimSpace(data.PrefillPickerID) == "" {

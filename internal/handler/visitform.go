@@ -2,7 +2,6 @@ package handler
 
 import (
 	"errors"
-	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -18,11 +17,6 @@ const ratingFieldPrefix = "rating_"
 // errInvalidPicker means the picker form value is neither Everybody nor a UUID.
 var errInvalidPicker = errors.New("invalid picker")
 
-// visitInput parses the dine form of a request whose form has been parsed.
-func (h *Handler) visitInput(r *http.Request) (model.VisitInput, error) {
-	return parseVisitForm(r.Form, r.PostForm)
-}
-
 // parseVisitForm turns a submitted dine form into a VisitInput. Single-value
 // fields come from form (body values win over the query string, as with
 // http.Request.FormValue); ratings, tags and photos are repeated or dynamic
@@ -37,19 +31,7 @@ func parseVisitForm(form, postForm url.Values) (model.VisitInput, error) {
 		return model.VisitInput{}, err
 	}
 	priceLevel, _ := strconv.Atoi(form.Get("price_level"))
-	latitude, err := optionalCoordinate(form.Get("latitude"), "latitude", -90, 90)
-	if err != nil {
-		return model.VisitInput{}, err
-	}
-	longitude, err := optionalCoordinate(form.Get("longitude"), "longitude", -180, 180)
-	if err != nil {
-		return model.VisitInput{}, err
-	}
-	googleRating, err := optionalFloat(form.Get("google_rating"), "Google rating")
-	if err != nil {
-		return model.VisitInput{}, err
-	}
-	googlePriceLevel, err := optionalInt(form.Get("google_price_level"), "Google price level")
+	metadata, err := parseGoogleMetadata(form)
 	if err != nil {
 		return model.VisitInput{}, err
 	}
@@ -58,22 +40,15 @@ func parseVisitForm(form, postForm url.Values) (model.VisitInput, error) {
 		Address:        form.Get("address"),
 		City:           form.Get("city"),
 		GooglePlaceID:  form.Get("google_place_id"),
-		GoogleMetadata: model.GoogleRestaurantMetadata{
-			Latitude:         latitude,
-			Longitude:        longitude,
-			Phone:            form.Get("phone"),
-			Website:          form.Get("website"),
-			GoogleRating:     googleRating,
-			GooglePriceLevel: googlePriceLevel,
-		},
-		Category:   form.Get("category"),
-		IsChain:    form.Get("is_chain") == "true",
-		VisitedAt:  visitedAt,
-		PickerID:   pickerID,
-		PriceLevel: priceLevel,
-		Notes:      form.Get("notes"),
-		NewTag:     form.Get("new_tag"),
-		Ratings:    map[uuid.UUID]float64{},
+		GoogleMetadata: metadata,
+		Category:       form.Get("category"),
+		IsChain:        form.Get("is_chain") == "true",
+		VisitedAt:      visitedAt,
+		PickerID:       pickerID,
+		PriceLevel:     priceLevel,
+		Notes:          form.Get("notes"),
+		NewTag:         form.Get("new_tag"),
+		Ratings:        map[uuid.UUID]float64{},
 	}
 	if restaurantID := form.Get("restaurant_id"); restaurantID != "" {
 		id, err := uuid.Parse(restaurantID)
@@ -117,6 +92,33 @@ func parseVisitForm(form, postForm url.Values) (model.VisitInput, error) {
 		input.Photos = append(input.Photos, model.VisitPhotoInput{DataURI: value})
 	}
 	return input, nil
+}
+
+func parseGoogleMetadata(form url.Values) (model.GoogleRestaurantMetadata, error) {
+	latitude, err := optionalCoordinate(form.Get("latitude"), "latitude", -90, 90)
+	if err != nil {
+		return model.GoogleRestaurantMetadata{}, err
+	}
+	longitude, err := optionalCoordinate(form.Get("longitude"), "longitude", -180, 180)
+	if err != nil {
+		return model.GoogleRestaurantMetadata{}, err
+	}
+	googleRating, err := optionalFloat(form.Get("google_rating"), "Google rating")
+	if err != nil {
+		return model.GoogleRestaurantMetadata{}, err
+	}
+	googlePriceLevel, err := optionalInt(form.Get("google_price_level"), "Google price level")
+	if err != nil {
+		return model.GoogleRestaurantMetadata{}, err
+	}
+	return model.GoogleRestaurantMetadata{
+		Latitude:         latitude,
+		Longitude:        longitude,
+		Phone:            form.Get("phone"),
+		Website:          form.Get("website"),
+		GoogleRating:     googleRating,
+		GooglePriceLevel: googlePriceLevel,
+	}, nil
 }
 
 // parsePickerID reads the picker form value: Everybody (or no value) is nil,

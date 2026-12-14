@@ -105,7 +105,7 @@ func (h *Handler) SaveWantToTry(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid form", http.StatusBadRequest)
 		return
 	}
-	input, err := wantToTryInput(r)
+	input, err := wantToTryInput(r.PostForm)
 	if errors.Is(err, errInvalidPicker) {
 		http.Error(w, invalidSuggesterMessage, http.StatusBadRequest)
 		return
@@ -226,45 +226,26 @@ func (h *Handler) wantToTryFormData(w http.ResponseWriter, r *http.Request, valu
 	return data, true
 }
 
-func wantToTryInput(r *http.Request) (model.WantToTryInput, error) {
-	suggestedByID, err := parsePickerID(r.PostFormValue("suggested_by"))
+func wantToTryInput(form url.Values) (model.WantToTryInput, error) {
+	suggestedByID, err := parsePickerID(form.Get("suggested_by"))
 	if err != nil {
 		return model.WantToTryInput{}, err
 	}
-	latitude, err := optionalCoordinate(r.PostFormValue("latitude"), "latitude", -90, 90)
-	if err != nil {
-		return model.WantToTryInput{}, err
-	}
-	longitude, err := optionalCoordinate(r.PostFormValue("longitude"), "longitude", -180, 180)
-	if err != nil {
-		return model.WantToTryInput{}, err
-	}
-	googleRating, err := optionalFloat(r.PostFormValue("google_rating"), "Google rating")
-	if err != nil {
-		return model.WantToTryInput{}, err
-	}
-	googlePriceLevel, err := optionalInt(r.PostFormValue("google_price_level"), "Google price level")
+	metadata, err := parseGoogleMetadata(form)
 	if err != nil {
 		return model.WantToTryInput{}, err
 	}
 	input := model.WantToTryInput{
-		RestaurantName: r.PostFormValue("restaurant_name"),
-		Address:        r.PostFormValue("address"),
-		City:           r.PostFormValue("city"),
-		GooglePlaceID:  r.PostFormValue("google_place_id"),
-		GoogleMetadata: model.GoogleRestaurantMetadata{
-			Latitude:         latitude,
-			Longitude:        longitude,
-			Phone:            r.PostFormValue("phone"),
-			Website:          r.PostFormValue("website"),
-			GoogleRating:     googleRating,
-			GooglePriceLevel: googlePriceLevel,
-		},
-		Category:      r.PostFormValue("category"),
-		SuggestedByID: suggestedByID,
-		Note:          r.PostFormValue("note"),
+		RestaurantName: form.Get("restaurant_name"),
+		Address:        form.Get("address"),
+		City:           form.Get("city"),
+		GooglePlaceID:  form.Get("google_place_id"),
+		GoogleMetadata: metadata,
+		Category:       form.Get("category"),
+		SuggestedByID:  suggestedByID,
+		Note:           form.Get("note"),
 	}
-	if value := strings.TrimSpace(r.PostFormValue("restaurant_id")); value != "" {
+	if value := strings.TrimSpace(form.Get("restaurant_id")); value != "" {
 		id, err := uuid.Parse(value)
 		if err != nil {
 			return model.WantToTryInput{}, errors.New("invalid restaurant")
