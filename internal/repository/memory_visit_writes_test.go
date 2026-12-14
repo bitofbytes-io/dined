@@ -144,7 +144,6 @@ func TestMemoryStoreCreateVisitUpdatesExistingRestaurantIDGoogleMetadata(t *test
 	}
 	input := model.VisitInput{
 		RestaurantName: "Manual Cafe",
-		Address:        "1 Test Way",
 		GooglePlaceID:  "manual-cafe-place",
 		Category:       "Coffee",
 		VisitedAt:      time.Now(),
@@ -167,6 +166,7 @@ func TestMemoryStoreCreateVisitUpdatesExistingRestaurantIDGoogleMetadata(t *test
 	lng := -78.6
 	withMetadata := input
 	withMetadata.RestaurantID = &first.Restaurant.ID
+	withMetadata.Address = " 1 Test Way "
 	withMetadata.VisitedAt = input.VisitedAt.Add(time.Hour)
 	withMetadata.Category = "Other"
 	withMetadata.GoogleMetadata = model.GoogleRestaurantMetadata{
@@ -184,6 +184,9 @@ func TestMemoryStoreCreateVisitUpdatesExistingRestaurantIDGoogleMetadata(t *test
 	}
 	second := visitByID(t, store, *secondID)
 	assertRestaurantGoogleMetadata(t, second.Restaurant, rating, price, lat, lng)
+	if second.Restaurant.Address == nil || *second.Restaurant.Address != "1 Test Way" {
+		t.Fatalf("expected missing address to be filled, got %#v", second.Restaurant.Address)
+	}
 	if second.Restaurant.Category == nil || *second.Restaurant.Category != "Coffee" {
 		t.Fatalf("expected existing category to be preserved, got %#v", second.Restaurant.Category)
 	}
