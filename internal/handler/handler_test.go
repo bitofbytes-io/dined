@@ -98,6 +98,23 @@ func TestGoogleRefreshNotice(t *testing.T) {
 	}
 }
 
+type overLimitMapStore struct{ repository.DinerStore }
+
+func (overLimitMapStore) VisitedRestaurantMapPoints(context.Context) ([]model.RestaurantMapPoint, error) {
+	return make([]model.RestaurantMapPoint, trophyMapMaxMarkers+1), nil
+}
+
+func TestTrophyPinCountStopsAtMarkerLimit(t *testing.T) {
+	store := overLimitMapStore{repository.NewMemoryStore()}
+	handler := New(nil, store, &fakeGooglePlacesClient{configured: true}, nil, nil)
+	rec := httptest.NewRecorder()
+	handler.Trophy(rec, httptest.NewRequest(http.MethodGet, "/trophy-case", nil))
+
+	if want := fmt.Sprintf("%d pinned", trophyMapMaxMarkers); !strings.Contains(rec.Body.String(), want) {
+		t.Fatalf("trophy page missing %q", want)
+	}
+}
+
 func TestTrophyMapUsesStoredCoordinatesOnly(t *testing.T) {
 	ctx := context.Background()
 	store := repository.NewMemoryStore()
