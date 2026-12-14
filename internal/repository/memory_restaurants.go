@@ -319,6 +319,7 @@ func (m *MemoryStore) findRestaurantByInput(input model.VisitInput) (model.Resta
 	}
 	for i := range m.restaurants {
 		if address != "" && m.restaurants[i].Address != nil &&
+			(placeID == "" || m.restaurants[i].GooglePlaceID == nil) &&
 			strings.EqualFold(strings.TrimSpace(m.restaurants[i].Name), name) &&
 			strings.EqualFold(strings.TrimSpace(*m.restaurants[i].Address), address) {
 			m.updateRestaurantMetadata(i, input)
