@@ -334,6 +334,10 @@ func (m *MemoryStore) updateRestaurantMetadata(index int, input model.VisitInput
 		m.restaurants[index].GooglePlaceID = strPtr(placeID)
 		m.restaurants[index].UpdatedAt = time.Now()
 	}
+	if address := strings.TrimSpace(input.Address); address != "" && m.restaurants[index].Address == nil {
+		m.restaurants[index].Address = strPtr(address)
+		m.restaurants[index].UpdatedAt = time.Now()
+	}
 	if city := strings.TrimSpace(input.City); city != "" && m.restaurants[index].City == nil {
 		m.restaurants[index].City = strPtr(city)
 		m.restaurants[index].UpdatedAt = time.Now()
