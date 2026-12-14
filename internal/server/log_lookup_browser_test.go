@@ -191,24 +191,33 @@ func TestLogLookupButtonsDoNotSaveTheDraft(t *testing.T) {
 
 func TestLogComposingEnterDoesNotStartLookup(t *testing.T) {
 	browserCtx, _, _ := logLookupBrowser(t)
-	var composingEnterIgnored bool
+	var result struct {
+		ComposingEnterIgnored  bool `json:"composingEnterIgnored"`
+		PlainEnterStartsLookup bool `json:"plainEnterStartsLookup"`
+	}
 	if err := chromedp.Do(browserCtx, evalInto(`(() => {
 		const field = document.querySelector('input[name="place_q"]');
 		const button = document.querySelector('button[name="lookup"][value="search"]');
-		let clicked = false;
+		let clicks = 0;
 		button.addEventListener("click", event => {
 			event.preventDefault();
-			clicked = true;
+			clicks++;
 		});
-		const event = new KeyboardEvent("keydown", {
-			key: "Enter", isComposing: true, bubbles: true, cancelable: true,
-		});
-		return field.dispatchEvent(event) && !clicked;
-	})()`, &composingEnterIgnored)); err != nil {
+		const dispatchEnter = isComposing => field.dispatchEvent(new KeyboardEvent("keydown", {
+			key: "Enter", isComposing, bubbles: true, cancelable: true,
+		}));
+		const composingEnterIgnored = dispatchEnter(true) && clicks === 0;
+		clicks = 0;
+		const plainEnterStartsLookup = !dispatchEnter(false) && clicks === 1;
+		return {composingEnterIgnored, plainEnterStartsLookup};
+	})()`, &result)); err != nil {
 		t.Fatal(err)
 	}
-	if !composingEnterIgnored {
-		t.Fatal("composing Enter was canceled or clicked Search Google")
+	if !result.ComposingEnterIgnored {
+		t.Error("composing Enter was canceled or clicked Search Google")
+	}
+	if !result.PlainEnterStartsLookup {
+		t.Error("non-composing Enter did not cancel the keydown and click Search Google once")
 	}
 }
 
