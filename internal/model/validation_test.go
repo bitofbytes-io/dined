@@ -116,10 +116,16 @@ func TestVisitInputValidateRejectsTooManyPhotos(t *testing.T) {
 		VisitedAt:      time.Now(),
 		PriceLevel:     2,
 		Ratings:        map[uuid.UUID]float64{uuid.New(): 8.5},
-		Photos:         []VisitPhotoInput{{DataURI: visitPhotoDataURI([]byte("1"))}, {DataURI: visitPhotoDataURI([]byte("2"))}, {DataURI: visitPhotoDataURI([]byte("3"))}, {DataURI: visitPhotoDataURI([]byte("4"))}, {DataURI: visitPhotoDataURI([]byte("5"))}},
+		Photos: []VisitPhotoInput{
+			{DataURI: testutil.PhotoURI(1)},
+			{DataURI: testutil.PhotoURI(2)},
+			{DataURI: testutil.PhotoURI(3)},
+			{DataURI: testutil.PhotoURI(4)},
+			{DataURI: testutil.PhotoURI(5)},
+		},
 	}.Validate()
 	if err == nil {
-		t.Fatal("expected validation error")
+		t.Fatal("expected five photos to exceed the visit limit")
 	}
 }
 
