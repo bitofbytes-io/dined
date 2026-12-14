@@ -44,7 +44,7 @@ func (h *Handler) Trophy(w http.ResponseWriter, r *http.Request) {
 	data := ui.PageData{
 		Title:           "Trophy Case",
 		Stats:           stats,
-		TrophyMapPoints: mapPoints,
+		TrophyMapPoints: trophyMapVisiblePoints(mapPoints),
 		TrophyMapLabels: trophyMapLabels(mapPoints),
 		ReviewYears:     trophyReviewYears(time.Now()),
 	}
