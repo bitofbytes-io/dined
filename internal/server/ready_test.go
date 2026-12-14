@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -26,17 +25,10 @@ func (s *failingPingStore) Ping(ctx context.Context) error {
 	return errors.New("dial tcp 10.0.0.5:5432: connect: connection refused for user dined")
 }
 
-func getWithoutSession(t *testing.T, router http.Handler, path string) *httptest.ResponseRecorder {
-	t.Helper()
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
-	return rec
-}
-
 func TestRouterHealthIsStaticAndPublic(t *testing.T) {
 	router, _ := newAuthenticatedTestRouter(t, &failingPingStore{MemoryStore: repository.NewMemoryStore()})
 
-	rec := getWithoutSession(t, router, "/health")
+	rec := getPublic(router, "/health")
 
 	if rec.Code != http.StatusOK || rec.Body.String() != "ok" {
 		t.Fatalf("got %d %q, want 200 \"ok\" even when the database is down", rec.Code, rec.Body.String())
@@ -46,7 +38,7 @@ func TestRouterHealthIsStaticAndPublic(t *testing.T) {
 func TestRouterReadyReportsOKWhenDatabaseReachable(t *testing.T) {
 	router, _ := newAuthenticatedTestRouter(t, repository.NewMemoryStore())
 
-	rec := getWithoutSession(t, router, "/ready")
+	rec := getPublic(router, "/ready")
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("got status %d, want 200: %s", rec.Code, rec.Body.String())
@@ -67,7 +59,7 @@ func TestRouterReadyReportsDegradedWhenDatabaseUnreachable(t *testing.T) {
 	store := &failingPingStore{MemoryStore: repository.NewMemoryStore()}
 	router, _ := newAuthenticatedTestRouter(t, store)
 
-	rec := getWithoutSession(t, router, "/ready")
+	rec := getPublic(router, "/ready")
 
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("got status %d, want 503: %s", rec.Code, rec.Body.String())

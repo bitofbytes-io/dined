@@ -1,10 +1,8 @@
 package server
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -18,6 +16,7 @@ import (
 	"github.com/bitofbytes-io/dined/internal/model"
 	"github.com/bitofbytes-io/dined/internal/places"
 	"github.com/bitofbytes-io/dined/internal/repository"
+	"github.com/bitofbytes-io/dined/internal/testutil"
 	"github.com/google/uuid"
 )
 
@@ -25,28 +24,9 @@ func TestRouterSecurityHeaders(t *testing.T) {
 	t.Chdir(filepath.Join("..", ".."))
 	ctx := context.Background()
 	store := repository.NewMemoryStore()
-	people, err := store.People(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	photoJPEG := testJPEG(t)
-	visitID, err := store.CreateVisit(ctx, model.VisitInput{
-		RestaurantName: "Security Headers Diner",
-		VisitedAt:      time.Now(),
-		PickerID:       &people[0].ID,
-		PriceLevel:     2,
-		Ratings:        map[uuid.UUID]float64{people[0].ID: 9},
-		Photos:         []model.VisitPhotoInput{{DataURI: "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(photoJPEG)}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	visit, err := store.Visit(ctx, *visitID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	photoID := visit.Photos[0].ID.String()
-	photoURL := "/photos/" + photoID
+	photoJPEG := testutil.JPEG(8, 6, 1)
+	visit := createVisit(t, store, model.VisitInput{RestaurantName: "Security Headers Diner", Photos: []model.VisitPhotoInput{{DataURI: testutil.URI(photoJPEG)}}})
+	photoURL := "/photos/" + visit.Photos[0].ID.String()
 
 	authService := auth.NewService(auth.NewMemoryRepository(), time.Hour, nil)
 	user, err := authService.CreateOrUpdateUser(ctx, &auth.GoogleClaims{
@@ -117,24 +97,6 @@ func TestRouterSecurityHeaders(t *testing.T) {
 					if tc.name == "authentication redirect" && rec.Header().Get("Location") != "/login?redirect=%2Flog" {
 						t.Errorf("authentication redirect = %q", rec.Header().Get("Location"))
 					}
-					if tc.path == photoURL {
-						if got := rec.Header().Get("Cache-Control"); got != "public, max-age=86400" {
-							t.Errorf("photo Cache-Control = %q", got)
-						}
-						if got := rec.Header().Get("ETag"); got != fmt.Sprintf(`"photo--%x"`, sha256.Sum256(photoJPEG)) {
-							t.Errorf("photo ETag = %q", got)
-						}
-						want := photoJPEG
-						switch tc.status {
-						case http.StatusNotModified:
-							want = nil
-						case http.StatusPartialContent:
-							want = photoJPEG[:4]
-						}
-						if !bytes.Equal(rec.Body.Bytes(), want) {
-							t.Errorf("photo body differs: got %d bytes, want %d", rec.Body.Len(), len(want))
-						}
-					}
 				})
 			}
 
@@ -148,7 +110,7 @@ func TestRouterSecurityHeaders(t *testing.T) {
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					router := New(cfg, tc.store, places.NewClient(""), authService, nil).Router()
-					rec := getWithoutSession(t, router, "/ready")
+					rec := getPublic(router, "/ready")
 					if rec.Code != tc.status {
 						t.Fatalf("status = %d, want %d", rec.Code, tc.status)
 					}

@@ -1,9 +1,7 @@
 package server
 
 import (
-	"context"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -12,31 +10,11 @@ import (
 )
 
 func TestSpinnerSpinsToAPickInTheBrowser(t *testing.T) {
-	chromePath := chromeExecutableForTest()
-	if chromePath == "" {
-		t.Skip("Chrome or Chromium executable not found")
-	}
-	// Serve static/app.js, which runs the result card's reel.
-	t.Chdir(filepath.Join("..", ".."))
-
 	router, _ := newAuthenticatedTestRouter(t, spinnerTestStore(t))
 	server := httptest.NewServer(router)
-	defer server.Close()
-
-	options := append(chromedp.DefaultExecAllocatorOptions[:],
-		chromedp.ExecPath(chromePath),
-		chromedp.Headless,
-		chromedp.NoFirstRun,
-		chromedp.NoDefaultBrowserCheck,
-		chromedp.DisableGPU,
-		chromedp.Flag("disable-dev-shm-usage", true),
-	)
-	allocCtx, cancelAlloc := chromedp.NewExecAllocator(context.Background(), options...)
-	defer cancelAlloc()
-	browserCtx, cancelBrowser := chromedp.NewContext(allocCtx, chromedp.WithLogf(func(string, ...any) {}))
-	defer cancelBrowser()
-	browserCtx, cancelTimeout := context.WithTimeout(browserCtx, 20*time.Second)
-	defer cancelTimeout()
+	t.Cleanup(server.Close)
+	// app.js runs the result card's reel.
+	browserCtx := newBrowser(t, 20*time.Second)
 
 	var name, again, location, nextName, nextHref string
 	var overflow bool

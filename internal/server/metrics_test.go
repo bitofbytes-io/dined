@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,7 +10,6 @@ import (
 
 	"github.com/bitofbytes-io/dined/internal/metrics"
 	"github.com/bitofbytes-io/dined/internal/metrics/metricstest"
-	"github.com/bitofbytes-io/dined/internal/middleware"
 	"github.com/bitofbytes-io/dined/internal/repository"
 	"github.com/bitofbytes-io/dined/internal/testutil"
 	"github.com/google/uuid"
@@ -20,13 +18,10 @@ import (
 func TestRouterDoesNotServeMetrics(t *testing.T) {
 	router, token := newAuthenticatedTestRouter(t, repository.NewMemoryStore())
 
-	for _, cookie := range []string{"", token} {
-		req := httptest.NewRequest(http.MethodGet, "/metrics", nil)
-		if cookie != "" {
-			req.AddCookie(&http.Cookie{Name: middleware.CookieName, Value: cookie})
-		}
-		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, req)
+	for _, rec := range []*httptest.ResponseRecorder{
+		getPublic(router, "/metrics"),
+		getWithSession(router, token, "/metrics"),
+	} {
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("GET /metrics on the public router = %d, want 404", rec.Code)
 		}
@@ -41,9 +36,7 @@ func TestRouterRecordsREDMetricsByRoutePattern(t *testing.T) {
 	before := metricstest.Value(t, "http_requests_total", restaurantSeries)
 
 	for _, path := range []string{"/restaurants/" + restaurantID, "/restaurants/" + uuid.NewString(), "/health", "/ready"} {
-		req := httptest.NewRequest(http.MethodGet, path, nil)
-		req.AddCookie(&http.Cookie{Name: middleware.CookieName, Value: token})
-		router.ServeHTTP(httptest.NewRecorder(), req)
+		getWithSession(router, token, path)
 	}
 
 	if got := metricstest.Value(t, "http_requests_total", restaurantSeries) - before; got != 2 {
@@ -61,12 +54,8 @@ func TestRouterRecordsREDMetricsByRoutePattern(t *testing.T) {
 }
 
 func TestRouterCountsPhotoUploads(t *testing.T) {
-	ctx := context.Background()
 	store := repository.NewMemoryStore()
-	people, err := store.People(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
+	people := storePeople(t, store)
 	router, token := newAuthenticatedTestRouter(t, store)
 	success := map[string]string{"result": metrics.ResultSuccess}
 	failure := map[string]string{"result": metrics.ResultFailure}
@@ -80,19 +69,19 @@ func TestRouterCountsPhotoUploads(t *testing.T) {
 	form.Set("rating_"+people[0].ID.String(), "8")
 	form.Add("photo_data_uri", testutil.PhotoURI(1))
 	form.Add("photo_data_uri", testutil.PhotoURI(2))
-	if rec := postVisitForm(t, router, token, "/visits", form); rec.Code != http.StatusSeeOther {
+	if rec := postForm(router, token, "/visits", form); rec.Code != http.StatusSeeOther {
 		t.Fatalf("create visit = %d, want 303: %s", rec.Code, rec.Body.String())
 	}
 
 	form.Set("photo_data_uri", "data:image/png;base64,aGVsbG8=")
-	if rec := postVisitForm(t, router, token, "/visits", form); rec.Code == http.StatusSeeOther {
+	if rec := postForm(router, token, "/visits", form); rec.Code == http.StatusSeeOther {
 		t.Fatal("create visit with a PNG photo succeeded, want a validation error")
 	}
 
 	// A photo is a failed upload even when a different field rejects the form.
 	form.Set("photo_data_uri", testutil.PhotoURI(1))
 	form.Set("visited_at", "not-a-date")
-	if rec := postVisitForm(t, router, token, "/visits", form); rec.Code == http.StatusSeeOther {
+	if rec := postForm(router, token, "/visits", form); rec.Code == http.StatusSeeOther {
 		t.Fatal("create visit with an invalid date succeeded, want a validation error")
 	}
 

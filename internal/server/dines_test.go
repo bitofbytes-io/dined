@@ -1,15 +1,9 @@
 package server
 
 import (
-	"bytes"
 	"context"
-	"encoding/base64"
 	"fmt"
-	"image"
-	"image/color"
-	"image/jpeg"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
@@ -17,59 +11,23 @@ import (
 	"time"
 
 	"github.com/bitofbytes-io/dined/internal/apptime"
-	"github.com/bitofbytes-io/dined/internal/middleware"
 	"github.com/bitofbytes-io/dined/internal/model"
 	"github.com/bitofbytes-io/dined/internal/repository"
 	"github.com/google/uuid"
 )
 
-// testJPEG encodes a tiny real JPEG so photo responses can be decoded like a browser would.
-func testJPEG(t *testing.T) []byte {
-	t.Helper()
-	img := image.NewRGBA(image.Rect(0, 0, 4, 4))
-	for x := range 4 {
-		for y := range 4 {
-			img.Set(x, y, color.RGBA{R: 200, G: uint8(40 * x), B: uint8(40 * y), A: 255})
-		}
-	}
-	var out bytes.Buffer
-	if err := jpeg.Encode(&out, img, nil); err != nil {
-		t.Fatal(err)
-	}
-	return out.Bytes()
-}
-
-func testJPEGDataURI(t *testing.T) string {
-	t.Helper()
-	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(testJPEG(t))
-}
-
 // seedVisits adds count visits on top of the memory store's three demo visits.
 func seedVisits(t *testing.T, store *repository.MemoryStore, count int) {
 	t.Helper()
-	ctx := context.Background()
-	people, err := store.People(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
+	people := storePeople(t, store)
 	for i := range count {
-		_, err := store.CreateVisit(ctx, model.VisitInput{
+		createVisit(t, store, model.VisitInput{
 			RestaurantName: fmt.Sprintf("Seed Diner %02d", i),
 			VisitedAt:      time.Now().Add(-time.Duration(i) * time.Minute),
 			PickerID:       &people[0].ID,
-			PriceLevel:     2,
 			Ratings:        map[uuid.UUID]float64{people[0].ID: 7},
 		})
-		if err != nil {
-			t.Fatal(err)
-		}
 	}
-}
-
-func getPublic(router http.Handler, target string) *httptest.ResponseRecorder {
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
-	return rec
 }
 
 func TestRouterDinesPaginatesTwentyPerPage(t *testing.T) {
@@ -222,23 +180,9 @@ func TestRouterDinesFilterWithNoMatches(t *testing.T) {
 }
 
 func TestRouterDinesFilterTellsTagsApartByCase(t *testing.T) {
-	ctx := context.Background()
 	store := repository.NewMemoryStore()
-	people, err := store.People(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
 	// Tag names are unique only case-sensitively, so a second "kid approved" can exist.
-	if _, err := store.CreateVisit(ctx, model.VisitInput{
-		RestaurantName: "Lowercase Tag Diner",
-		VisitedAt:      time.Now(),
-		PickerID:       &people[0].ID,
-		PriceLevel:     2,
-		Ratings:        map[uuid.UUID]float64{people[0].ID: 8},
-		NewTag:         "kid approved",
-	}); err != nil {
-		t.Fatal(err)
-	}
+	createVisit(t, store, model.VisitInput{RestaurantName: "Lowercase Tag Diner", NewTag: "kid approved"})
 	router, _ := newAuthenticatedTestRouter(t, store)
 
 	for target, want := range map[string]string{"/dines?tag=kid+approved": "Lowercase Tag Diner", "/dines?tag=Kid+Approved": "Saffron Counter"} {
@@ -317,34 +261,16 @@ func TestRouterDinesFiltersArePublicAndReadOnly(t *testing.T) {
 		}
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/dines?picker=Jen", nil)
-	req.AddCookie(&http.Cookie{Name: middleware.CookieName, Value: token})
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	if body := rec.Body.String(); !strings.Contains(body, "Log a Dine") || !strings.Contains(body, "data-delete-dine-form") || strings.Count(body, `class="visit-card"`) != 1 {
+	body := getWithSession(router, token, "/dines?picker=Jen").Body.String()
+	if !strings.Contains(body, "Log a Dine") || !strings.Contains(body, "data-delete-dine-form") || strings.Count(body, `class="visit-card"`) != 1 {
 		t.Fatalf("logged-in filtered page should keep Log/Edit/Delete:\n%s", body)
 	}
 }
 
-func postVisitForm(t *testing.T, router http.Handler, token, target string, form url.Values) *httptest.ResponseRecorder {
-	t.Helper()
-	req := httptest.NewRequest(http.MethodPost, target, strings.NewReader(form.Encode()))
-	setSameOrigin(req)
-	req.AddCookie(&http.Cookie{Name: middleware.CookieName, Value: token})
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	return rec
-}
-
 func TestRouterSavedVisitRedirectsToItsDinesPage(t *testing.T) {
-	ctx := context.Background()
 	store := repository.NewMemoryStore()
 	seedVisits(t, store, 22) // 25 visits; the demo visits are the oldest and land on page 2.
-	people, err := store.People(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
+	people := storePeople(t, store)
 	router, token := newAuthenticatedTestRouter(t, store)
 
 	form := url.Values{}
@@ -353,7 +279,7 @@ func TestRouterSavedVisitRedirectsToItsDinesPage(t *testing.T) {
 	form.Set("picker_id", people[0].ID.String())
 	form.Set("price_level", "2")
 	form.Set("rating_"+people[0].ID.String(), "8")
-	rec := postVisitForm(t, router, token, "/visits", form)
+	rec := postForm(router, token, "/visits", form)
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("create status = %d: %s", rec.Code, rec.Body.String())
 	}
@@ -366,29 +292,25 @@ func TestRouterSavedVisitRedirectsToItsDinesPage(t *testing.T) {
 		t.Fatalf("page 2 does not contain the created visit %s", oldID)
 	}
 
-	visit, err := store.Visit(ctx, uuid.MustParse(oldID))
+	visit, err := store.Visit(t.Context(), uuid.MustParse(oldID))
 	if err != nil || visit == nil {
 		t.Fatalf("visit = %#v, err = %v", visit, err)
 	}
 	form.Set("restaurant_id", visit.Restaurant.ID.String())
 	form.Set("notes", "Edited")
-	rec = postVisitForm(t, router, token, "/visits/"+oldID, form)
+	rec = postForm(router, token, "/visits/"+oldID, form)
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/dines?page=2#"+oldID {
 		t.Fatalf("edit redirect = %d %q, want page 2 anchor", rec.Code, rec.Header().Get("Location"))
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/visits/"+oldID+"/edit", nil)
-	req.AddCookie(&http.Cookie{Name: middleware.CookieName, Value: token})
-	rec = httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	if !strings.Contains(rec.Body.String(), `href="/dines?page=2#`+oldID+`">Cancel</a>`) {
-		t.Fatalf("edit cancel link should return to page 2:\n%s", rec.Body.String())
+	if edit := getWithSession(router, token, "/visits/"+oldID+"/edit").Body.String(); !strings.Contains(edit, `href="/dines?page=2#`+oldID+`">Cancel</a>`) {
+		t.Fatalf("edit cancel link should return to page 2:\n%s", edit)
 	}
 
 	form.Set("restaurant_name", "Fresh Diner")
 	form.Del("restaurant_id")
 	form.Set("visited_at", time.Now().Format("2006-01-02T15:04"))
-	rec = postVisitForm(t, router, token, "/visits", form)
+	rec = postForm(router, token, "/visits", form)
 	if location := rec.Header().Get("Location"); !strings.HasPrefix(location, "/dines#") {
 		t.Fatalf("newest visit redirect = %q, want page 1 anchor", location)
 	}

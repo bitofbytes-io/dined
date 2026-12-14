@@ -1,9 +1,7 @@
 package server
 
 import (
-	"context"
 	"net/http/httptest"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -41,51 +39,24 @@ func TestLogWantToTryOutsideRestaurantSuggestions(t *testing.T) {
 }
 
 func TestWantToTrySheetSavesWithoutLeavingThePage(t *testing.T) {
-	chromePath := chromeExecutableForTest()
-	if chromePath == "" {
-		t.Skip("Chrome or Chromium executable not found")
-	}
-	// Serve static/app.js, which runs the save sheet.
-	t.Chdir(filepath.Join("..", ".."))
-
-	storeCtx := context.Background()
 	store := repository.NewMemoryStore()
-	people, err := store.People(storeCtx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	hank := hankRestaurant(t, store)
-	restaurants, err := store.Restaurants(storeCtx, "Patio")
-	if err != nil || len(restaurants) != 1 {
-		t.Fatalf("restaurants = %#v, err = %v", restaurants, err)
-	}
-	if _, err := store.SaveWantToTry(storeCtx, model.WantToTryInput{RestaurantID: &restaurants[0].ID}); err != nil {
+	people := storePeople(t, store)
+	hank := findRestaurant(t, store, "Hank")
+	patio := findRestaurant(t, store, "Patio")
+	if _, err := store.SaveWantToTry(t.Context(), model.WantToTryInput{RestaurantID: &patio.ID}); err != nil {
 		t.Fatal(err)
 	}
 
 	router, token := newAuthenticatedTestRouter(t, store)
 	server := httptest.NewServer(router)
-	defer server.Close()
-
-	options := append(chromedp.DefaultExecAllocatorOptions[:],
-		chromedp.ExecPath(chromePath),
-		chromedp.Headless,
-		chromedp.NoFirstRun,
-		chromedp.NoDefaultBrowserCheck,
-		chromedp.DisableGPU,
-		chromedp.Flag("disable-dev-shm-usage", true),
-	)
-	allocCtx, cancelAlloc := chromedp.NewExecAllocator(context.Background(), options...)
-	defer cancelAlloc()
-	browserCtx, cancelBrowser := chromedp.NewContext(allocCtx, chromedp.WithLogf(func(string, ...any) {}))
-	defer cancelBrowser()
-	browserCtx, cancelTimeout := context.WithTimeout(browserCtx, 20*time.Second)
-	defer cancelTimeout()
+	t.Cleanup(server.Close)
+	// app.js runs the save sheet.
+	browserCtx := newBrowser(t, 20*time.Second)
 
 	page := server.URL + "/restaurants/" + hank.ID.String()
 	var sheetName, savedText, location, pickText string
 	var sheetOpen, overflow bool
-	err = chromedp.Do(browserCtx,
+	err := chromedp.Do(browserCtx,
 		enableNetwork(),
 		chromedp.EmulateViewport(390, 844),
 		chromedp.Navigate(server.URL+"/health"),
@@ -119,12 +90,12 @@ func TestWantToTrySheetSavesWithoutLeavingThePage(t *testing.T) {
 	if savedText != "✓ On Want to Try" || sheetOpen || location != page {
 		t.Fatalf("after save: link %q, sheet open %v, location %q; want the page to stay put showing it is listed", savedText, sheetOpen, location)
 	}
-	items, err := store.WantToTry(storeCtx)
+	items, err := store.WantToTry(t.Context())
 	if err != nil || len(items) != 2 || items[0].Restaurant.ID != hank.ID || items[0].SuggestedBy == nil || items[0].SuggestedBy.Name != "Jen" ||
 		items[0].Note == nil || *items[0].Note != "Fries for Jen" {
 		t.Fatalf("items = %#v, err = %v; want Jen's idea for Hank's on top", items, err)
 	}
-	if pickText != "How about "+hank.Name+"?" && pickText != "How about "+restaurants[0].Name+"?" {
+	if pickText != "How about "+hank.Name+"?" && pickText != "How about "+patio.Name+"?" {
 		t.Fatalf("pick says %q", pickText)
 	}
 	if overflow {

@@ -3,13 +3,11 @@ package server
 import (
 	"context"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/bitofbytes-io/dined/internal/middleware"
 	"github.com/bitofbytes-io/dined/internal/model"
 	"github.com/bitofbytes-io/dined/internal/repository"
 	"github.com/bitofbytes-io/dined/internal/testutil"
@@ -19,10 +17,7 @@ import (
 func TestRouterCreateVisitWithoutRatingPreservesPostedForm(t *testing.T) {
 	ctx := context.Background()
 	store := repository.NewMemoryStore()
-	people, err := store.People(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
+	people := storePeople(t, store)
 	tags, err := store.Tags(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -47,13 +42,7 @@ func TestRouterCreateVisitWithoutRatingPreservesPostedForm(t *testing.T) {
 	form.Add("tag_id", tags[0].ID.String())
 
 	router, token := newAuthenticatedTestRouter(t, store)
-	req := httptest.NewRequest(http.MethodPost, "/visits", strings.NewReader(form.Encode()))
-	setSameOrigin(req)
-	req.AddCookie(&http.Cookie{Name: middleware.CookieName, Value: token})
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	rec := httptest.NewRecorder()
-
-	router.ServeHTTP(rec, req)
+	rec := postForm(router, token, "/visits", form)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("got status %d, want %d: %s", rec.Code, http.StatusOK, rec.Body.String())
@@ -88,33 +77,26 @@ func TestRouterCreateVisitWithoutRatingPreservesPostedForm(t *testing.T) {
 	}
 }
 
-func TestRouterCreateVisitAcceptsZeroRating(t *testing.T) {
+func TestRouterCreateVisitStoresZeroRatingAndPhotos(t *testing.T) {
 	ctx := context.Background()
 	store := repository.NewMemoryStore()
-	people, err := store.People(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
+	people := storePeople(t, store)
 	before, err := store.Visits(ctx, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	form := url.Values{}
-	form.Set("restaurant_name", "Zero Star Diner")
+	form.Set("restaurant_name", "Snapshot Diner")
 	form.Set("visited_at", "2026-05-17T20:50")
 	form.Set("picker_id", people[0].ID.String())
 	form.Set("price_level", "2")
 	form.Set("rating_"+people[0].ID.String(), "0")
+	form.Add("photo_data_uri", testutil.PhotoURI(1))
+	form.Add("photo_data_uri", testutil.PhotoURI(2))
 
 	router, token := newAuthenticatedTestRouter(t, store)
-	req := httptest.NewRequest(http.MethodPost, "/visits", strings.NewReader(form.Encode()))
-	setSameOrigin(req)
-	req.AddCookie(&http.Cookie{Name: middleware.CookieName, Value: token})
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	rec := httptest.NewRecorder()
-
-	router.ServeHTTP(rec, req)
+	rec := postForm(router, token, "/visits", form)
 
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("got status %d, want %d: %s", rec.Code, http.StatusSeeOther, rec.Body.String())
@@ -126,51 +108,12 @@ func TestRouterCreateVisitAcceptsZeroRating(t *testing.T) {
 	if len(after) != len(before)+1 {
 		t.Fatalf("visit count = %d, want %d", len(after), len(before)+1)
 	}
-	created := visitByRestaurantName(after, "Zero Star Diner")
+	created := visitByRestaurantName(after, "Snapshot Diner")
 	if created == nil {
 		t.Fatalf("created visit not found in %#v", after)
 	}
 	if len(created.Ratings) != 1 || created.Ratings[0].Score != 0 {
 		t.Fatalf("created ratings = %#v, want one zero rating", created.Ratings)
-	}
-}
-
-func TestRouterCreateVisitStoresPhotos(t *testing.T) {
-	ctx := context.Background()
-	store := repository.NewMemoryStore()
-	people, err := store.People(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	form := url.Values{}
-	form.Set("restaurant_name", "Snapshot Diner")
-	form.Set("visited_at", "2026-05-17T20:50")
-	form.Set("picker_id", people[0].ID.String())
-	form.Set("price_level", "2")
-	form.Set("rating_"+people[0].ID.String(), "8")
-	form.Add("photo_data_uri", testutil.PhotoURI(1))
-	form.Add("photo_data_uri", testutil.PhotoURI(2))
-
-	router, token := newAuthenticatedTestRouter(t, store)
-	req := httptest.NewRequest(http.MethodPost, "/visits", strings.NewReader(form.Encode()))
-	setSameOrigin(req)
-	req.AddCookie(&http.Cookie{Name: middleware.CookieName, Value: token})
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	rec := httptest.NewRecorder()
-
-	router.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("got status %d, want %d: %s", rec.Code, http.StatusSeeOther, rec.Body.String())
-	}
-	visits, err := store.Visits(ctx, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	created := visitByRestaurantName(visits, "Snapshot Diner")
-	if created == nil {
-		t.Fatalf("created visit not found in %#v", visits)
 	}
 	if len(created.Photos) != 2 {
 		t.Fatalf("photo len = %d, want 2: %#v", len(created.Photos), created.Photos)
@@ -190,17 +133,13 @@ func visitByRestaurantName(visits []model.Visit, name string) *model.Visit {
 }
 
 func TestRouterUpdateVisitErrorPreservesPostedForm(t *testing.T) {
-	ctx := context.Background()
 	store := repository.NewMemoryStore()
-	people, err := store.People(ctx)
+	people := storePeople(t, store)
+	tags, err := store.Tags(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	tags, err := store.Tags(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	visitID, err := store.CreateVisit(ctx, model.VisitInput{
+	saved := createVisit(t, store, model.VisitInput{
 		RestaurantName: "Edit Error Diner",
 		VisitedAt:      time.Date(2026, 5, 10, 18, 0, 0, 0, time.UTC),
 		PickerID:       &people[0].ID,
@@ -213,13 +152,6 @@ func TestRouterUpdateVisitErrorPreservesPostedForm(t *testing.T) {
 			{DataURI: testutil.PhotoURI(11)},
 		},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	saved, err := store.Visit(ctx, *visitID)
-	if err != nil || saved == nil {
-		t.Fatalf("saved visit = %#v, err = %v", saved, err)
-	}
 	keptPhoto, removedPhoto := saved.Photos[0], saved.Photos[1]
 	var newPhoto = testutil.PhotoURI(8)
 
@@ -236,13 +168,7 @@ func TestRouterUpdateVisitErrorPreservesPostedForm(t *testing.T) {
 	form.Add("photo_data_uri", newPhoto)
 
 	router, token := newAuthenticatedTestRouter(t, store)
-	req := httptest.NewRequest(http.MethodPost, "/visits/"+visitID.String(), strings.NewReader(form.Encode()))
-	setSameOrigin(req)
-	req.AddCookie(&http.Cookie{Name: middleware.CookieName, Value: token})
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	rec := httptest.NewRecorder()
-
-	router.ServeHTTP(rec, req)
+	rec := postForm(router, token, "/visits/"+saved.ID.String(), form)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("got status %d, want %d: %s", rec.Code, http.StatusOK, rec.Body.String())
@@ -275,7 +201,7 @@ func TestRouterUpdateVisitErrorPreservesPostedForm(t *testing.T) {
 		}
 	}
 
-	unchanged, err := store.Visit(ctx, *visitID)
+	unchanged, err := store.Visit(t.Context(), saved.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,12 +211,8 @@ func TestRouterUpdateVisitErrorPreservesPostedForm(t *testing.T) {
 }
 
 func TestRouterCreateVisitRejectsInvalidGoogleRating(t *testing.T) {
-	ctx := context.Background()
 	store := repository.NewMemoryStore()
-	people, err := store.People(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
+	people := storePeople(t, store)
 	router, token := newAuthenticatedTestRouter(t, store)
 
 	for value, want := range map[string]string{
@@ -305,37 +227,20 @@ func TestRouterCreateVisitRejectsInvalidGoogleRating(t *testing.T) {
 		form.Set("rating_"+people[0].ID.String(), "8")
 		form.Set("google_rating", value)
 
-		rec := postVisitForm(t, router, token, "/visits", form)
+		rec := postForm(router, token, "/visits", form)
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), want) {
 			t.Fatalf("google_rating=%s: status %d, want error %q in:\n%s", value, rec.Code, want, rec.Body.String())
 		}
 	}
-	if restaurants, err := store.Restaurants(ctx, "Rating Diner"); err != nil || len(restaurants) != 0 {
+	if restaurants, err := store.Restaurants(t.Context(), "Rating Diner"); err != nil || len(restaurants) != 0 {
 		t.Fatalf("invalid Google rating saved a restaurant: %#v, err = %v", restaurants, err)
 	}
 }
 
 func TestRouterUpdateVisitShowsGenericErrorWhenStoreFails(t *testing.T) {
-	ctx := context.Background()
 	store := repository.NewMemoryStore()
-	people, err := store.People(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	visitID, err := store.CreateVisit(ctx, model.VisitInput{
-		RestaurantName: "Store Error Diner",
-		VisitedAt:      time.Date(2026, 5, 10, 18, 0, 0, 0, time.UTC),
-		PickerID:       &people[0].ID,
-		PriceLevel:     1,
-		Ratings:        map[uuid.UUID]float64{people[0].ID: 6},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	saved, err := store.Visit(ctx, *visitID)
-	if err != nil {
-		t.Fatal(err)
-	}
+	people := storePeople(t, store)
+	saved := createVisit(t, store, model.VisitInput{RestaurantName: "Store Error Diner"})
 
 	form := url.Values{}
 	form.Set("restaurant_id", saved.Restaurant.ID.String())
@@ -346,7 +251,7 @@ func TestRouterUpdateVisitShowsGenericErrorWhenStoreFails(t *testing.T) {
 	form.Add("keep_photo_id", uuid.NewString()) // Not one of this visit's photos: the store rejects it.
 
 	router, token := newAuthenticatedTestRouter(t, store)
-	rec := postVisitForm(t, router, token, "/visits/"+visitID.String(), form)
+	rec := postForm(router, token, "/visits/"+saved.ID.String(), form)
 
 	rendered := rec.Body.String()
 	if rec.Code != http.StatusOK || !strings.Contains(rendered, "Could not save this dine. Please try again.") {
@@ -362,24 +267,8 @@ func TestRouterUpdateVisitShowsGenericErrorWhenStoreFails(t *testing.T) {
 func TestRouterCreateVisitExplainsPlaceIDConflict(t *testing.T) {
 	ctx := context.Background()
 	store := repository.NewMemoryStore()
-	people, err := store.People(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	visitID, err := store.CreateVisit(ctx, model.VisitInput{
-		RestaurantName: "Corner Noodles",
-		VisitedAt:      time.Date(2026, 5, 10, 18, 0, 0, 0, time.UTC),
-		PickerID:       &people[0].ID,
-		PriceLevel:     1,
-		Ratings:        map[uuid.UUID]float64{people[0].ID: 6},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	chosen, err := store.Visit(ctx, *visitID)
-	if err != nil {
-		t.Fatal(err)
-	}
+	people := storePeople(t, store)
+	chosen := createVisit(t, store, model.VisitInput{RestaurantName: "Corner Noodles"})
 	before, err := store.Visits(ctx, 100)
 	if err != nil {
 		t.Fatal(err)
@@ -396,7 +285,7 @@ func TestRouterCreateVisitExplainsPlaceIDConflict(t *testing.T) {
 	form.Set("rating_"+people[0].ID.String(), "7")
 
 	router, token := newAuthenticatedTestRouter(t, store)
-	rec := postVisitForm(t, router, token, "/visits", form)
+	rec := postForm(router, token, "/visits", form)
 
 	rendered := rec.Body.String()
 	want := "That Google place is already saved as Hank&#39;s Downtown Diner. To log this dine at Corner Noodles, clear the Google Place ID"

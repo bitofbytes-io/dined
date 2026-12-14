@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"fmt"
 	"math"
 	"net/http/httptest"
@@ -21,19 +20,11 @@ import (
 )
 
 func TestHomeCTAFitsBothAudiencesAtMobileAndDesktopWidths(t *testing.T) {
-	chrome := chromeExecutableForTest()
-	if chrome == "" {
-		t.Skip("Chrome or Chromium executable not found")
-	}
-	t.Chdir(filepath.Join("..", ".."))
 	// Use the synthetic memory fixture and real session middleware; no external
 	// identity provider, personal photos, or production credentials are needed.
 	router, token := newAuthenticatedTestRouter(t, repository.NewMemoryStore())
 	server := httptest.NewServer(router)
 	defer server.Close()
-	opts := append(chromedp.DefaultExecAllocatorOptions[:], chromedp.ExecPath(chrome), chromedp.Headless, chromedp.NoFirstRun, chromedp.NoDefaultBrowserCheck, chromedp.DisableGPU)
-	alloc, stopAlloc := chromedp.NewExecAllocator(context.Background(), opts...)
-	defer stopAlloc()
 	for _, audience := range []struct {
 		name, href, alt string
 		authenticated   bool
@@ -42,10 +33,7 @@ func TestHomeCTAFitsBothAudiencesAtMobileAndDesktopWidths(t *testing.T) {
 		{"logged-in", "/log", "Log a Dine", true},
 	} {
 		t.Run(audience.name, func(t *testing.T) {
-			browser, closeBrowser := chromedp.NewContext(alloc, chromedp.WithLogf(func(string, ...any) {}))
-			defer closeBrowser()
-			browser, cancel := context.WithTimeout(browser, 45*time.Second)
-			defer cancel()
+			browser := newBrowser(t, 45*time.Second)
 			if err := chromedp.Do(browser, enableNetwork(), clearBrowserCookies(), chromedp.Navigate(server.URL+"/health")); err != nil {
 				t.Fatal(err)
 			}
@@ -148,27 +136,16 @@ func TestHomeCTAFitsBothAudiencesAtMobileAndDesktopWidths(t *testing.T) {
 }
 
 func TestHomeRecentDinesFitInsideDesktopBoothScene(t *testing.T) {
-	chromePath := chromeExecutableForTest()
-	if chromePath == "" {
-		t.Skip("Chrome or Chromium executable not found")
-	}
-	t.Chdir(filepath.Join("..", ".."))
-
-	storeCtx := context.Background()
 	store := repository.NewMemoryStore()
-	people, err := store.People(storeCtx)
-	if err != nil {
-		t.Fatal(err)
-	}
+	people := storePeople(t, store)
 	now := time.Now()
 	longNote := strings.Repeat("Loved the noodles, service, desserts, and the table wanted to come back for another family dinner. ", 18)
 	for i, name := range []string{"Tall Booth Test One", "Tall Booth Test Two", "Tall Booth Test Three"} {
-		_, err := store.CreateVisit(storeCtx, model.VisitInput{
+		createVisit(t, store, model.VisitInput{
 			RestaurantName: name,
 			Address:        "123 Long Menu Lane, Raleigh, NC 27601, USA",
 			VisitedAt:      now.Add(-time.Duration(i) * time.Hour),
 			PickerID:       &people[i%len(people)].ID,
-			PriceLevel:     2,
 			Notes:          longNote,
 			Ratings: map[uuid.UUID]float64{
 				people[0].ID: 8,
@@ -183,30 +160,12 @@ func TestHomeRecentDinesFitInsideDesktopBoothScene(t *testing.T) {
 				{DataURI: testutil.PhotoURI(9)},
 			},
 		})
-		if err != nil {
-			t.Fatal(err)
-		}
 	}
 
 	router, token := newAuthenticatedTestRouter(t, store)
 	server := httptest.NewServer(router)
-	defer server.Close()
-
-	options := append(chromedp.DefaultExecAllocatorOptions[:],
-		chromedp.ExecPath(chromePath),
-		chromedp.Headless,
-		chromedp.NoFirstRun,
-		chromedp.NoDefaultBrowserCheck,
-		chromedp.DisableGPU,
-		chromedp.Flag("disable-dev-shm-usage", true),
-	)
-	allocCtx, cancelAlloc := chromedp.NewExecAllocator(context.Background(), options...)
-	defer cancelAlloc()
-
-	browserCtx, cancelBrowser := chromedp.NewContext(allocCtx, chromedp.WithLogf(func(string, ...any) {}))
-	defer cancelBrowser()
-	browserCtx, cancelTimeout := context.WithTimeout(browserCtx, 20*time.Second)
-	defer cancelTimeout()
+	t.Cleanup(server.Close)
+	browserCtx := newBrowser(t, 20*time.Second)
 
 	var metrics struct {
 		VisibleCards   int     `json:"visibleCards"`
@@ -217,7 +176,7 @@ func TestHomeRecentDinesFitInsideDesktopBoothScene(t *testing.T) {
 		RecentTop      float64 `json:"recentTop"`
 		RecentPosition string  `json:"recentPosition"`
 	}
-	err = chromedp.Do(browserCtx,
+	err := chromedp.Do(browserCtx,
 		enableNetwork(),
 		chromedp.EmulateViewport(1440, 900),
 		chromedp.Navigate(server.URL+"/health"),
