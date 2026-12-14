@@ -22,8 +22,17 @@ func TestLogWantToTryOutsideRestaurantSuggestions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var suggested bool
 	if err := chromedp.Do(browser,
 		chromedp.Navigate(logURL+"?want_to_try="+id.String()),
+		evalInto(`document.getElementById("restaurant-options").querySelector('option[value="Willow Kitchen"]') !== null`, &suggested),
+	); err != nil {
+		t.Fatal(err)
+	}
+	if suggested {
+		t.Fatal("Willow Kitchen must be absent from the restaurant suggestions before editing the name")
+	}
+	if err := chromedp.Do(browser,
 		// Undo a name edit so selection runs before HTMX reads the form.
 		chromedp.SendKeys(css(`input[name="restaurant_name"]`), "x"+kb.Backspace),
 		chromedp.SendKeys(css(`[data-half-step-rating]`), "8"),
