@@ -37,26 +37,10 @@ func googleOwnedMetadata() model.GoogleRestaurantMetadata {
 	}
 }
 
-// createPlaceTestRestaurant logs a first visit to create a restaurant and returns it.
+// createPlaceTestRestaurant returns the restaurant resolved for the new visit.
 func createPlaceTestRestaurant(t *testing.T, store DinerStore, input model.VisitInput) model.Restaurant {
 	t.Helper()
-	id, err := store.CreateVisit(context.Background(), input)
-	if err != nil {
-		t.Fatalf("create %s: %v", input.RestaurantName, err)
-	}
-	return storeRestaurant(t, store, *id)
-}
-
-func storeRestaurant(t *testing.T, store DinerStore, visitID uuid.UUID) model.Restaurant {
-	t.Helper()
-	visit, err := store.Visit(context.Background(), visitID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if visit == nil {
-		t.Fatalf("visit %s not found", visitID)
-	}
-	return visit.Restaurant
+	return createTestVisit(t, store, input).Restaurant
 }
 
 func storeRestaurantByID(t *testing.T, store DinerStore, id uuid.UUID) model.Restaurant {
@@ -172,19 +156,21 @@ func assertChosenRestaurantMatchingPlaceAccepted(t *testing.T, store DinerStore)
 	ctx := context.Background()
 	linkedInput := placeTestInput(t, store, "Own Place Diner")
 	linkedInput.GooglePlaceID = "place-own"
+	linkedInput.Category = "Coffee"
 	linked := createPlaceTestRestaurant(t, store, linkedInput)
 
-	same := placeTestInput(t, store, "Own Place Diner")
+	if linked.GoogleRating != nil {
+		t.Fatalf("expected no Google rating before the second visit, got %v", *linked.GoogleRating)
+	}
+	same := linkedInput
 	same.RestaurantID = &linked.ID
-	same.GooglePlaceID = "place-own"
+	same.Category = "Other"
 	same.GoogleMetadata = googleOwnedMetadata()
-	id, err := store.CreateVisit(ctx, same)
-	if err != nil {
-		t.Fatalf("own place ID: %v", err)
+	filled := createPlaceTestRestaurant(t, store, same)
+	if filled.ID != linked.ID || valueOrEmpty(filled.Category) != "Coffee" {
+		t.Fatalf("own place ID should preserve the restaurant and category: %#v", filled)
 	}
-	if got := storeRestaurant(t, store, *id); got.ID != linked.ID || got.Phone == nil || *got.Phone != "919-555-0199" {
-		t.Fatalf("own place ID should fill missing details: %#v", got)
-	}
+	assertRestaurantGoogleMetadata(t, filled, same.GoogleMetadata)
 
 	blank := placeTestInput(t, store, "Own Place Diner")
 	blank.RestaurantID = &linked.ID
@@ -192,19 +178,21 @@ func assertChosenRestaurantMatchingPlaceAccepted(t *testing.T, store DinerStore)
 		t.Fatalf("no place ID: %v", err)
 	}
 
-	unlinked := createPlaceTestRestaurant(t, store, placeTestInput(t, store, "Unlinked Cafe"))
-	link := placeTestInput(t, store, "Unlinked Cafe")
+	manual := placeTestInput(t, store, "Unlinked Cafe")
+	manual.Category = "American"
+	unlinked := createPlaceTestRestaurant(t, store, manual)
+	link := placeTestInput(t, store, "Ignored Name")
 	link.RestaurantID = &unlinked.ID
 	link.GooglePlaceID = "place-new"
+	link.Category = "Diner"
+	link.City = "Cary"
 	link.GoogleMetadata = googleOwnedMetadata()
-	id, err = store.CreateVisit(ctx, link)
-	if err != nil {
-		t.Fatalf("unowned place ID: %v", err)
+	got := createPlaceTestRestaurant(t, store, link)
+	if got.ID != unlinked.ID || got.Name != manual.RestaurantName || valueOrEmpty(got.Category) != manual.Category ||
+		valueOrEmpty(got.GooglePlaceID) != link.GooglePlaceID || valueOrEmpty(got.City) != link.City {
+		t.Fatalf("unowned place ID should link the chosen restaurant and fill only missing details: %#v", got)
 	}
-	got := storeRestaurant(t, store, *id)
-	if got.ID != unlinked.ID || got.GooglePlaceID == nil || *got.GooglePlaceID != "place-new" || got.Website == nil || *got.Website != "https://owner.example" {
-		t.Fatalf("unowned place ID should link the chosen restaurant: %#v", got)
-	}
+	assertRestaurantGoogleMetadata(t, got, link.GoogleMetadata)
 }
 
 // assertEditVisitIgnoresPlaceID edits a visit with another restaurant's place
@@ -213,11 +201,8 @@ func assertChosenRestaurantMatchingPlaceAccepted(t *testing.T, store DinerStore)
 func assertEditVisitIgnoresPlaceID(t *testing.T, store DinerStore) {
 	t.Helper()
 	ctx := context.Background()
-	visitID, err := store.CreateVisit(ctx, placeTestInput(t, store, "Edited Tavern"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	chosen := storeRestaurant(t, store, *visitID)
+	created := createTestVisit(t, store, placeTestInput(t, store, "Edited Tavern"))
+	chosen := created.Restaurant
 	ownerInput := placeTestInput(t, store, "Owner Tavern")
 	ownerInput.GooglePlaceID = "place-owner-tavern"
 	ownerInput.GoogleMetadata = googleOwnedMetadata()
@@ -228,7 +213,7 @@ func assertEditVisitIgnoresPlaceID(t *testing.T, store DinerStore) {
 	edit.GooglePlaceID = "place-owner-tavern"
 	edit.GoogleMetadata = googleOwnedMetadata()
 	edit.Notes = "edited"
-	if err := store.UpdateVisit(ctx, *visitID, edit); err != nil {
+	if err := store.UpdateVisit(ctx, created.ID, edit); err != nil {
 		t.Fatalf("UpdateVisit: %v", err)
 	}
 	assertRestaurantUnchanged(t, "chosen restaurant", chosen, storeRestaurantByID(t, store, chosen.ID))
@@ -247,11 +232,7 @@ func assertChosenRestaurantIgnoresDetailsWithoutPlaceID(t *testing.T, store Dine
 	retry.RestaurantID = &chosen.ID
 	retry.GoogleMetadata = googleOwnedMetadata()
 	retry.City = "Wilmington"
-	id, err := store.CreateVisit(context.Background(), retry)
-	if err != nil {
-		t.Fatalf("CreateVisit: %v", err)
-	}
-	if got := storeRestaurant(t, store, *id); got.ID != chosen.ID {
+	if got := createPlaceTestRestaurant(t, store, retry); got.ID != chosen.ID {
 		t.Fatalf("visit restaurant = %s, want %s", got.ID, chosen.ID)
 	}
 	assertRestaurantUnchanged(t, "chosen restaurant", chosen, storeRestaurantByID(t, store, chosen.ID))

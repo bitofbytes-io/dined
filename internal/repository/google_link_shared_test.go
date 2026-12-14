@@ -31,11 +31,8 @@ func assertLinkRestaurantGooglePlace(t *testing.T, store DinerStore) {
 	manualInput.Address = "1 Old Street"
 	manualInput.City = "Apex"
 	manualInput.Category = "American"
-	visitID, err := store.CreateVisit(ctx, manualInput)
-	if err != nil {
-		t.Fatal(err)
-	}
-	manual := storeRestaurant(t, store, *visitID)
+	created := createTestVisit(t, store, manualInput)
+	manual := created.Restaurant
 
 	link := googleLinkFor("place-google-kitchen")
 	if err := store.LinkRestaurantGooglePlace(ctx, manual.ID, link); err != nil {
@@ -46,10 +43,9 @@ func assertLinkRestaurantGooglePlace(t *testing.T, store DinerStore) {
 		valueOrEmpty(got.GooglePlaceID) != "place-google-kitchen" {
 		t.Fatalf("linked restaurant = %#v, want Google's values", got)
 	}
-	assertRestaurantGoogleMetadata(t, got, 4.7, 3, 35.91, -79.05)
-	visit, err := store.Visit(ctx, *visitID)
-	if err != nil || visit == nil || visit.Restaurant.Name != "Google Name Kitchen" {
-		t.Fatalf("visit = %#v, err = %v, want the linked name", visit, err)
+	assertRestaurantGoogleMetadata(t, got, link.Metadata)
+	if visit := visitByID(t, store, created.ID); visit.Restaurant.Name != "Google Name Kitchen" {
+		t.Fatalf("visit restaurant = %q, want the linked name", visit.Restaurant.Name)
 	}
 
 	// The same place again refreshes; empty Google values leave fields alone.
@@ -64,7 +60,7 @@ func assertLinkRestaurantGooglePlace(t *testing.T, store DinerStore) {
 
 	var conflict *model.PlaceConflictError
 	other := createPlaceTestRestaurant(t, store, placeTestInput(t, store, "Other Kitchen"))
-	err = store.LinkRestaurantGooglePlace(ctx, other.ID, googleLinkFor("place-google-kitchen"))
+	err := store.LinkRestaurantGooglePlace(ctx, other.ID, googleLinkFor("place-google-kitchen"))
 	if !errors.As(err, &conflict) || conflict.Restaurant != "Other Kitchen" || conflict.Owner != "Google Name Kitchen Too" {
 		t.Fatalf("link taken place err = %v, want a conflict naming the owner", err)
 	}

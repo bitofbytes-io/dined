@@ -12,14 +12,6 @@ import (
 // Postgres rules for the "Haven't been in a while" list. They reuse the
 // spinner tests' helpers and expect a store with no visits.
 
-func TestMemoryStorePastFavorites(t *testing.T) {
-	assertPastFavorites(t, emptyMemoryStore())
-}
-
-func TestPostgresPastFavorites(t *testing.T) {
-	assertPastFavorites(t, postgresStore(t))
-}
-
 func assertPastFavorites(t *testing.T, store DinerStore) {
 	t.Helper()
 	daniel, jen, _, _ := storePeople(t, store)

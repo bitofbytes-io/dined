@@ -13,22 +13,6 @@ import (
 // Postgres rules for permanently closed restaurants. Each expects a store
 // with the four seeded people and no restaurants or visits.
 
-func TestMemoryStoreClosedRestaurantsLeaveSpinnerAndWantToTry(t *testing.T) {
-	assertClosedRestaurantsLeaveSpinnerAndWantToTry(t, emptyMemoryStore())
-}
-
-func TestPostgresClosedRestaurantsLeaveSpinnerAndWantToTry(t *testing.T) {
-	assertClosedRestaurantsLeaveSpinnerAndWantToTry(t, postgresStore(t))
-}
-
-func TestMemoryStoreClosedRestaurantsKeepHistory(t *testing.T) {
-	assertClosedRestaurantsKeepHistory(t, emptyMemoryStore())
-}
-
-func TestPostgresClosedRestaurantsKeepHistory(t *testing.T) {
-	assertClosedRestaurantsKeepHistory(t, postgresStore(t))
-}
-
 // setRestaurantClosed saves the restaurant unchanged except for its closed flag.
 func setRestaurantClosed(t *testing.T, store DinerStore, id uuid.UUID, closed bool) model.Restaurant {
 	t.Helper()

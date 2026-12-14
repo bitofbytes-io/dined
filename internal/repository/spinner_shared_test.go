@@ -14,22 +14,6 @@ import (
 // Postgres spinner rules. Each expects a store with the four seeded people
 // and no visits.
 
-func TestMemoryStoreRestedFavorites(t *testing.T) {
-	assertRestedFavorites(t, emptyMemoryStore())
-}
-
-func TestPostgresRestedFavorites(t *testing.T) {
-	assertRestedFavorites(t, postgresStore(t))
-}
-
-func TestMemoryStorePickCounts(t *testing.T) {
-	assertPickCounts(t, emptyMemoryStore())
-}
-
-func TestPostgresPickCounts(t *testing.T) {
-	assertPickCounts(t, postgresStore(t))
-}
-
 var spinTestNow = time.Date(2026, 10, 1, 18, 0, 0, 0, time.UTC)
 
 func createSpinTestVisit(t *testing.T, store DinerStore, name string, daysAgo int, picker *model.Person, ratings map[uuid.UUID]float64) {
