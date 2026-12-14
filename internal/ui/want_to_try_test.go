@@ -21,8 +21,7 @@ func wantToTryTestPlaces() []places.Place {
 func TestRenderPlaceRowsOfferWantToTry(t *testing.T) {
 	for _, page := range []string{"nearby", "search"} {
 		t.Run(page, func(t *testing.T) {
-			var out strings.Builder
-			err := Render(&out, page, PageData{
+			rendered := renderPage(t, page, PageData{
 				Authenticated:  true,
 				Places:         wantToTryTestPlaces(),
 				RequestURI:     "/" + page + "?q=deli",
@@ -30,69 +29,49 @@ func TestRenderPlaceRowsOfferWantToTry(t *testing.T) {
 				WantToTrySheet: true,
 				People:         []model.Person{{ID: uuid.New(), Name: "Caleb"}},
 			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			body := out.String()
-			for _, want := range []string{
+			requireFragments(t, rendered,
 				`<a class="want-link" href="/want-to-try/new?address=62&#43;N&#43;3rd&#43;St%2C&#43;Dublin%2C&#43;OH&amp;category=`,
 				`google_place_id=place-deli`,
 				`google_price_level=1`,
 				`google_rating=4.5`,
 				`latitude=40.100000`,
-				`return_to=%2F` + page + `%3Fq%3Ddeli`,
+				`return_to=%2F`+page+`%3Fq%3Ddeli`,
 				`hx-boost="false" data-want-to-try-open data-want-to-try-name="Third Street Deli" data-want-to-try-address="62 N 3rd St, Dublin, OH"`,
 				`<span class="want-on">✓ On Want to Try</span>`,
 				`<dialog class="want-sheet" id="want-to-try-sheet"`,
 				`<option value="everybody">Everybody</option><option value="`,
-			} {
-				if !strings.Contains(body, want) {
-					t.Fatalf("%s page missing %q:\n%s", page, want, body)
-				}
-			}
-			if strings.Count(body, "data-want-to-try-open") != 1 {
-				t.Fatalf("only the unlisted place should offer + Want to Try:\n%s", body)
+			)
+			if strings.Count(rendered, "data-want-to-try-open") != 1 {
+				t.Fatalf("only the unlisted place should offer + Want to Try:\n%s", rendered)
 			}
 		})
 	}
 }
 
 func TestRenderPlaceRowsHideWantToTryWhenLoggedOut(t *testing.T) {
-	var out strings.Builder
-	if err := Render(&out, "nearby", PageData{Places: wantToTryTestPlaces(), WantToTrySheet: true}); err != nil {
-		t.Fatal(err)
-	}
-	if body := out.String(); strings.Contains(body, "+ Want to Try") || strings.Contains(body, "data-want-to-try-open") || strings.Contains(body, "want-to-try-sheet") {
-		t.Fatalf("logged-out nearby should not offer + Want to Try:\n%s", body)
+	rendered := renderPage(t, "nearby", PageData{Places: wantToTryTestPlaces(), WantToTrySheet: true})
+	if strings.Contains(rendered, "+ Want to Try") || strings.Contains(rendered, "data-want-to-try-open") || strings.Contains(rendered, "want-to-try-sheet") {
+		t.Fatalf("logged-out nearby should not offer + Want to Try:\n%s", rendered)
 	}
 }
 
 func TestRenderWantToTryListPickLinkStartsHidden(t *testing.T) {
 	note := "Brisket sells out by 7."
 	category, city := "BBQ", "Westerville"
-	var out strings.Builder
-	err := Render(&out, "want-to-try", PageData{WantToTryItems: []model.WantToTryItem{{
+	rendered := renderPage(t, "want-to-try", PageData{WantToTryItems: []model.WantToTryItem{{
 		ID:         uuid.New(),
 		Restaurant: model.Restaurant{ID: uuid.New(), Name: "Smoke & Pine BBQ", Category: &category, City: &city},
 		Note:       &note,
 		CreatedAt:  time.Now().Add(-22 * 24 * time.Hour),
 	}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	body := out.String()
-	for _, want := range []string{
+	requireFragments(t, rendered,
 		`1 place we want to try`,
 		`data-want-to-try-name="Smoke &amp; Pine BBQ"`,
 		`<span class="want-meta">BBQ · Westerville</span>`,
 		`<p class="want-note">Brisket sells out by 7.</p>`,
 		`Everybody&#39;s idea · 3 weeks ago`,
 		`<p class="want-pick" data-want-to-try-pick-area hidden>`,
-	} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("list missing %q:\n%s", want, body)
-		}
-	}
+	)
 }
 
 func TestWantToTryAge(t *testing.T) {
@@ -151,11 +130,7 @@ func TestRenderDinedStampOnlyOnNearby(t *testing.T) {
 	}}
 	want := `<a class="dined-stamp" href="/restaurants/` + restaurantID.String() + `">Dined 3x · Avg 7.5 · Last Jun 2026</a>`
 	for _, page := range []string{"nearby", "search"} {
-		var out strings.Builder
-		if err := Render(&out, page, PageData{Authenticated: true, Places: wantToTryTestPlaces(), DinedPlaces: dined}); err != nil {
-			t.Fatal(err)
-		}
-		rendered := out.String()
+		rendered := renderPage(t, page, PageData{Authenticated: true, Places: wantToTryTestPlaces(), DinedPlaces: dined})
 		stamps := strings.Count(rendered, `class="dined-stamp"`)
 		if page == "nearby" && (stamps != 1 || !strings.Contains(rendered, want)) {
 			t.Fatalf("nearby page has %d stamps, want one %q:\n%s", stamps, want, rendered)

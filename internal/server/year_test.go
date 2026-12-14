@@ -39,7 +39,8 @@ func TestRouterYearRendersYearWithVisits(t *testing.T) {
 func TestRouterYearRendersYearWithoutVisits(t *testing.T) {
 	rec := getPublicYear(t, "/year/1999")
 	body := rec.Body.String()
-	if rec.Code != http.StatusOK || !strings.Contains(body, "No dines logged in 1999.") || !strings.Contains(body, `href="/year/2000"`) {
+	if rec.Code != http.StatusOK || !strings.Contains(body, "1999 in Review") || !strings.Contains(body, "No dines logged in 1999.") ||
+		!strings.Contains(body, `href="/year/2000"`) || strings.Contains(body, "Dines By Month") {
 		t.Fatalf("status %d, want an empty year in review:\n%s", rec.Code, body)
 	}
 }
@@ -56,9 +57,9 @@ func TestRouterTrophyLinksCurrentAndPreviousYear(t *testing.T) {
 	year := time.Now().In(apptime.EasternLocation()).Year()
 	rec := getPublicYear(t, "/trophy-case")
 	body := rec.Body.String()
-	for _, link := range []string{`href="/year/` + strconv.Itoa(year) + `"`, `href="/year/` + strconv.Itoa(year-1) + `"`} {
-		if rec.Code != http.StatusOK || !strings.Contains(body, link) {
-			t.Fatalf("status %d, trophy case missing %s:\n%s", rec.Code, link, body)
+	for _, fragment := range []string{"Year In Review", `href="/year/` + strconv.Itoa(year) + `"`, `href="/year/` + strconv.Itoa(year-1) + `"`} {
+		if rec.Code != http.StatusOK || !strings.Contains(body, fragment) {
+			t.Fatalf("status %d, trophy case missing %s:\n%s", rec.Code, fragment, body)
 		}
 	}
 }

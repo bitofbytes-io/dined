@@ -50,6 +50,9 @@ func TestRouterCreateVisitWithoutRatingPreservesPostedForm(t *testing.T) {
 	rendered := rec.Body.String()
 	for _, fragment := range []string{
 		"at least one rating is required",
+		`data-log-form`,
+		`data-log-submit`,
+		`min="0" max="10" step="0.5"`,
 		`name="restaurant_name" list="restaurant-options" placeholder="Search or add restaurant" value="Tupelo Honey" required`,
 		`name="address" placeholder="Optional" value="123 Main St"`,
 		`name="city" value="Apex"`,
@@ -282,7 +285,7 @@ func TestRouterCreateVisitExplainsPlaceIDConflict(t *testing.T) {
 	form.Set("visited_at", "2026-05-17T20:50")
 	form.Set("picker_id", people[0].ID.String())
 	form.Set("price_level", "2")
-	form.Set("rating_"+people[0].ID.String(), "7")
+	form.Set("rating_"+people[0].ID.String(), "8.5")
 
 	router, token := newAuthenticatedTestRouter(t, store)
 	rec := postForm(router, token, "/visits", form)
@@ -292,8 +295,14 @@ func TestRouterCreateVisitExplainsPlaceIDConflict(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rendered, want) {
 		t.Fatalf("status %d, want place conflict message in:\n%s", rec.Code, rendered)
 	}
-	if !strings.Contains(rendered, `name="google_place_id" placeholder="Optional" value="demo-hanks"`) {
-		t.Fatalf("form should keep the submitted place ID for the user to fix:\n%s", rendered)
+	for _, fragment := range []string{
+		`name="google_place_id" placeholder="Optional" value="demo-hanks"`,
+		`value="8.5" data-half-step-rating`,
+		`data-rating-message aria-live="polite" hidden`,
+	} {
+		if !strings.Contains(rendered, fragment) {
+			t.Fatalf("conflict form missing %q:\n%s", fragment, rendered)
+		}
 	}
 	after, err := store.Visits(ctx, 100)
 	if err != nil {

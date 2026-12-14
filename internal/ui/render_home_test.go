@@ -8,12 +8,9 @@ import (
 )
 
 func TestRenderHomeHasNoPickerTurn(t *testing.T) {
-	var out strings.Builder
-	if err := Render(&out, "home", PageData{}); err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(out.String(), "Next Up") {
-		t.Fatalf("rendered home still shows a picker turn:\n%s", out.String())
+	rendered := renderPage(t, "home", PageData{})
+	if strings.Contains(rendered, "Next Up") {
+		t.Fatalf("rendered home still shows a picker turn:\n%s", rendered)
 	}
 }
 
@@ -28,14 +25,8 @@ func TestRenderHomeHeroUsesArrowSignForBothAudiences(t *testing.T) {
 		{"logged in", true, `<a class="image-cta" href="/log"><img src="/static/assets/dined-log-arrow-generated.png" alt="Log a Dine"></a>`, `alt="Log In"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var out strings.Builder
-			if err := Render(&out, "home", PageData{Authenticated: tc.authenticated}); err != nil {
-				t.Fatal(err)
-			}
-			rendered := out.String()
-			if !strings.Contains(rendered, tc.want) {
-				t.Fatalf("rendered home missing %q:\n%s", tc.want, rendered)
-			}
+			rendered := renderPage(t, "home", PageData{Authenticated: tc.authenticated})
+			requireFragments(t, rendered, tc.want)
 			if strings.Contains(rendered, tc.other) || strings.Contains(rendered, "public-badge-link") {
 				t.Fatalf("rendered home shows the other audience's hero button:\n%s", rendered)
 			}

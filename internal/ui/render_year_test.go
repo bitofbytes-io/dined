@@ -10,7 +10,6 @@ import (
 
 func TestRenderYearShowsReview(t *testing.T) {
 	tacoID, phoID := uuid.New(), uuid.New()
-	var out strings.Builder
 	data := PageData{
 		YearPrev: 2024,
 		YearNext: 2026,
@@ -25,18 +24,15 @@ func TestRenderYearShowsReview(t *testing.T) {
 			TopPicks:          []model.PersonTopPick{{Person: "Jen", RestaurantID: tacoID, Restaurant: "Taco Town", AverageRating: 8.5}},
 		},
 	}
-	if err := Render(&out, "year", data); err != nil {
-		t.Fatal(err)
-	}
-	rendered := out.String()
-	for _, fragment := range []string{
+	rendered := renderPage(t, "year", data)
+	requireFragments(t, rendered,
 		"2025 in Review",
 		"Dines By Month",
 		"New Places",
 		"Repeat Places",
 		"Taco Town",
 		"2 visits",
-		`href="/restaurants/` + tacoID.String() + `"`,
+		`href="/restaurants/`+tacoID.String()+`"`,
 		"Pho Place",
 		"9.5 avg",
 		"Top Pick By Person",
@@ -48,59 +44,18 @@ func TestRenderYearShowsReview(t *testing.T) {
 		"--bar-height: 100%;",
 		"--bar-height: 33%;",
 		"--bar-height: 0%;",
-	} {
-		if !strings.Contains(rendered, fragment) {
-			t.Fatalf("rendered year missing %q:\n%s", fragment, rendered)
-		}
-	}
+	)
 	if got := strings.Count(rendered, `class="year-month-bar"`); got != 12 {
 		t.Fatalf("rendered %d month bars, want 12", got)
 	}
 }
 
 func TestRenderYearWithoutRepeatsOrRatings(t *testing.T) {
-	var out strings.Builder
 	data := PageData{YearReview: &model.YearInReview{Year: 2025, TotalVisits: 1, MonthlyVisits: [12]int{0, 1}, NewRestaurants: 1}}
-	if err := Render(&out, "year", data); err != nil {
-		t.Fatal(err)
-	}
-	rendered := out.String()
-	for _, fragment := range []string{"No repeats yet", "Waiting on ratings", "Waiting on rated picks"} {
-		if !strings.Contains(rendered, fragment) {
-			t.Fatalf("rendered year missing %q:\n%s", fragment, rendered)
-		}
-	}
+	rendered := renderPage(t, "year", data)
+	requireFragments(t, rendered, "No repeats yet", "Waiting on ratings", "Waiting on rated picks")
 	if strings.Contains(rendered, `href="/year/`) {
 		t.Fatalf("rendered year links to neighboring years without any:\n%s", rendered)
-	}
-}
-
-func TestRenderYearWithoutVisits(t *testing.T) {
-	var out strings.Builder
-	data := PageData{YearReview: &model.YearInReview{Year: 2019}, YearNext: 2020}
-	if err := Render(&out, "year", data); err != nil {
-		t.Fatal(err)
-	}
-	rendered := out.String()
-	if !strings.Contains(rendered, "2019 in Review") || !strings.Contains(rendered, "No dines logged in 2019.") ||
-		!strings.Contains(rendered, `href="/year/2020"`) {
-		t.Fatalf("rendered empty year missing its empty state:\n%s", rendered)
-	}
-	if strings.Contains(rendered, "Dines By Month") {
-		t.Fatalf("rendered a month chart for a year without dines:\n%s", rendered)
-	}
-}
-
-func TestRenderTrophyLinksReviewYears(t *testing.T) {
-	var out strings.Builder
-	if err := Render(&out, "trophy", PageData{ReviewYears: []int{2026, 2025}}); err != nil {
-		t.Fatal(err)
-	}
-	rendered := out.String()
-	for _, fragment := range []string{"Year In Review", `href="/year/2026"`, `href="/year/2025"`} {
-		if !strings.Contains(rendered, fragment) {
-			t.Fatalf("rendered trophy missing %q:\n%s", fragment, rendered)
-		}
 	}
 }
 

@@ -63,45 +63,13 @@ func TestRenderUsesVersionedStylesheetAndScript(t *testing.T) {
 	}
 	loadTestAssetVersions(t, dir)
 
-	var out strings.Builder
-	if err := Render(&out, "login", PageData{}); err != nil {
-		t.Fatal(err)
-	}
-	rendered := out.String()
-	for _, fragment := range []string{`href="/static/styles.css?v=`, `src="/static/htmx.min.js?v=`} {
-		if !strings.Contains(rendered, fragment) {
-			t.Fatalf("rendered HTML missing %q:\n%s", fragment, rendered)
-		}
-	}
+	rendered := renderPage(t, "login", PageData{})
+	requireFragments(t, rendered, `href="/static/styles.css?v=`, `src="/static/htmx.min.js?v=`)
 }
 
 func TestRenderLoginOAuthLinkOptsOutOfBoost(t *testing.T) {
-	var out strings.Builder
-	if err := Render(&out, "login", PageData{}); err != nil {
-		t.Fatal(err)
-	}
-	rendered := out.String()
-	if !strings.Contains(rendered, `href="/api/auth/google" hx-boost="false"`) {
-		t.Fatalf("rendered login missing unboosted OAuth link:\n%s", rendered)
-	}
-}
-
-func TestAppScriptIsStaticAndHandlesPageBehaviour(t *testing.T) {
-	script := appScript(t)
-	if strings.Contains(script, "{{") {
-		t.Fatal("static JS contains template actions, but it is served as a static file")
-	}
-	for _, fragment := range []string{
-		`function updateLogValidation(form)`,
-		`function compressPhoto(file, maxBytes)`,
-		`uploader.dataset.photoMaxBytes`,
-		`function confirmDelete(event, form)`,
-		`document.addEventListener("htmx:load", initializeLogValidation);`,
-	} {
-		if !strings.Contains(script, fragment) {
-			t.Fatalf("static JS missing %q", fragment)
-		}
-	}
+	rendered := renderPage(t, "login", PageData{})
+	requireFragments(t, rendered, `href="/api/auth/google" hx-boost="false"`)
 }
 
 func TestStaticScriptsAreSplitByFeature(t *testing.T) {
@@ -109,6 +77,9 @@ func TestStaticScriptsAreSplitByFeature(t *testing.T) {
 	scripts := staticScripts(t)
 	entry := scripts["app.js"]
 	for path, script := range scripts {
+		if strings.Contains(script, "{{") {
+			t.Errorf("static/%s contains template actions", path)
+		}
 		if lines := strings.Count(script, "\n"); lines > maxLines {
 			t.Errorf("static/%s has %d lines, want at most %d", path, lines, maxLines)
 		}
