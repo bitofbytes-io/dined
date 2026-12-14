@@ -3,12 +3,10 @@ package server
 import (
 	"context"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 
-	"github.com/bitofbytes-io/dined/internal/middleware"
 	"github.com/bitofbytes-io/dined/internal/model"
 	"github.com/bitofbytes-io/dined/internal/repository"
 	"github.com/google/uuid"
@@ -29,10 +27,7 @@ func pickForm(people []model.Person, name, picker string) url.Values {
 
 func TestRouterLogPageDefaultsPickerToEverybody(t *testing.T) {
 	router, token := newAuthenticatedTestRouter(t, repository.NewMemoryStore())
-	req := httptest.NewRequest(http.MethodGet, "/log", nil)
-	req.AddCookie(&http.Cookie{Name: middleware.CookieName, Value: token})
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
+	rec := getWithSession(router, token, "/log")
 	body := rec.Body.String()
 	if rec.Code != http.StatusOK || !strings.Contains(body, `name="picker_id" value="everybody" checked>`) {
 		t.Fatalf("status %d, want Everybody checked:\n%s", rec.Code, body)
@@ -45,10 +40,7 @@ func TestRouterLogPageDefaultsPickerToEverybody(t *testing.T) {
 func TestRouterCreateVisitAcceptsEverybodyAndBackToBackPicks(t *testing.T) {
 	ctx := context.Background()
 	store := repository.NewMemoryStore()
-	people, err := store.People(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
+	people := storePeople(t, store)
 	router, token := newAuthenticatedTestRouter(t, store)
 
 	for _, test := range []struct{ name, picker string }{
@@ -57,7 +49,7 @@ func TestRouterCreateVisitAcceptsEverybodyAndBackToBackPicks(t *testing.T) {
 		{"Daniel Once", people[0].ID.String()},
 		{"Daniel Twice", people[0].ID.String()},
 	} {
-		rec := postVisitForm(t, router, token, "/visits", pickForm(people, test.name, test.picker))
+		rec := postForm(router, token, "/visits", pickForm(people, test.name, test.picker))
 		if rec.Code != http.StatusSeeOther {
 			t.Fatalf("%s: status %d, want %d:\n%s", test.name, rec.Code, http.StatusSeeOther, rec.Body.String())
 		}
@@ -98,10 +90,7 @@ func TestRouterCreateVisitAcceptsEverybodyAndBackToBackPicks(t *testing.T) {
 func TestRouterRejectsInvalidPickerWithBadRequest(t *testing.T) {
 	ctx := context.Background()
 	store := repository.NewMemoryStore()
-	people, err := store.People(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
+	people := storePeople(t, store)
 	router, token := newAuthenticatedTestRouter(t, store)
 	before, err := store.Visits(ctx, 0)
 	if err != nil {
@@ -109,14 +98,14 @@ func TestRouterRejectsInvalidPickerWithBadRequest(t *testing.T) {
 	}
 
 	for _, picker := range []string{"nobody", "Everybody", uuid.NewString()} {
-		rec := postVisitForm(t, router, token, "/visits", pickForm(people, "Bad Picker Diner", picker))
+		rec := postForm(router, token, "/visits", pickForm(people, "Bad Picker Diner", picker))
 		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Picked by must be Everybody or one of the family.") {
 			t.Fatalf("create picker=%q: status %d, want 400 with a friendly message: %s", picker, rec.Code, rec.Body.String())
 		}
 
 		edit := pickForm(people, "", picker)
 		edit.Set("restaurant_id", before[0].Restaurant.ID.String())
-		rec = postVisitForm(t, router, token, "/visits/"+before[0].ID.String(), edit)
+		rec = postForm(router, token, "/visits/"+before[0].ID.String(), edit)
 		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Picked by must be Everybody or one of the family.") {
 			t.Fatalf("update picker=%q: status %d, want 400 with a friendly message: %s", picker, rec.Code, rec.Body.String())
 		}
@@ -141,10 +130,7 @@ func TestRouterRejectsInvalidPickerWithBadRequest(t *testing.T) {
 func TestRouterEditVisitChangesPicker(t *testing.T) {
 	ctx := context.Background()
 	store := repository.NewMemoryStore()
-	people, err := store.People(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
+	people := storePeople(t, store)
 	router, token := newAuthenticatedTestRouter(t, store)
 	visits, err := store.Visits(ctx, 1)
 	if err != nil {
@@ -154,11 +140,7 @@ func TestRouterEditVisitChangesPicker(t *testing.T) {
 
 	editPage := func() string {
 		t.Helper()
-		req := httptest.NewRequest(http.MethodGet, "/visits/"+visit.ID.String()+"/edit", nil)
-		req.AddCookie(&http.Cookie{Name: middleware.CookieName, Value: token})
-		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, req)
-		return rec.Body.String()
+		return getWithSession(router, token, "/visits/"+visit.ID.String()+"/edit").Body.String()
 	}
 	if page := editPage(); !strings.Contains(page, `name="picker_id" value="`+visit.Picker.ID.String()+`" checked>`) {
 		t.Fatalf("edit page should check the stored picker:\n%s", page)
@@ -167,7 +149,7 @@ func TestRouterEditVisitChangesPicker(t *testing.T) {
 	for _, picker := range []string{"everybody", people[3].ID.String()} {
 		form := pickForm(people, "", picker)
 		form.Set("restaurant_id", visit.Restaurant.ID.String())
-		if rec := postVisitForm(t, router, token, "/visits/"+visit.ID.String(), form); rec.Code != http.StatusSeeOther {
+		if rec := postForm(router, token, "/visits/"+visit.ID.String(), form); rec.Code != http.StatusSeeOther {
 			t.Fatalf("edit picker=%s: status %d:\n%s", picker, rec.Code, rec.Body.String())
 		}
 		if page := editPage(); !strings.Contains(page, `name="picker_id" value="`+picker+`" checked>`) {

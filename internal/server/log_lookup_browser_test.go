@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -26,17 +25,8 @@ func logLookupBrowser(t *testing.T) (context.Context, *repository.MemoryStore, [
 // A result fixture uses the real log template and submits to the real lookup route.
 func logLookupBrowserWithResult(t *testing.T, result *places.Place) (context.Context, *repository.MemoryStore, []model.Person) {
 	t.Helper()
-	chromePath := chromeExecutableForTest()
-	if chromePath == "" {
-		t.Skip("Chrome or Chromium executable not found")
-	}
-	t.Chdir(filepath.Join("..", ".."))
-
 	store := repository.NewMemoryStore()
-	people, err := store.People(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
+	people := storePeople(t, store)
 	router, token := newAuthenticatedTestRouterWithPlaces(t, store, places.NewClient("test-key"))
 	logPath := "/log"
 	if result != nil {
@@ -60,20 +50,7 @@ func logLookupBrowserWithResult(t *testing.T, result *places.Place) (context.Con
 	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)
 
-	options := append(chromedp.DefaultExecAllocatorOptions[:],
-		chromedp.ExecPath(chromePath),
-		chromedp.Headless,
-		chromedp.NoFirstRun,
-		chromedp.NoDefaultBrowserCheck,
-		chromedp.DisableGPU,
-		chromedp.Flag("disable-dev-shm-usage", true),
-	)
-	allocCtx, cancelAlloc := chromedp.NewExecAllocator(context.Background(), options...)
-	t.Cleanup(cancelAlloc)
-	browserCtx, cancelBrowser := chromedp.NewContext(allocCtx, chromedp.WithLogf(func(string, ...any) {}))
-	t.Cleanup(cancelBrowser)
-	browserCtx, cancelTimeout := context.WithTimeout(browserCtx, 20*time.Second)
-	t.Cleanup(cancelTimeout)
+	browserCtx := newBrowser(t, 20*time.Second)
 
 	if err := chromedp.Do(browserCtx,
 		enableNetwork(),

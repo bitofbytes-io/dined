@@ -2,6 +2,12 @@ package server
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"testing"
+	"time"
 
 	"github.com/bitofbytes-io/dined/internal/middleware"
 	"github.com/chromedp/cdproto/cdp"
@@ -64,4 +70,84 @@ func resultInto[T any](action chromedp.Action[T], dest *T) chromedp.Action[chrom
 
 func evalInto[T any](expression string, dest *T) chromedp.Action[chromedp.Void] {
 	return resultInto(chromedp.Evaluate[T](expression), dest)
+}
+
+// newBrowser opens a headless Chrome for one test, closing it when the test
+// ends, and serves static files such as app.js from the repository root. The
+// test skips when no Chrome executable is found.
+func newBrowser(t *testing.T, timeout time.Duration) context.Context {
+	t.Helper()
+	chromePath := chromeExecutableForTest()
+	if chromePath == "" {
+		t.Skip("Chrome or Chromium executable not found")
+	}
+	t.Chdir(filepath.Join("..", ".."))
+
+	options := append(chromedp.DefaultExecAllocatorOptions[:],
+		chromedp.ExecPath(chromePath),
+		chromedp.Headless,
+		chromedp.NoFirstRun,
+		chromedp.NoDefaultBrowserCheck,
+		chromedp.DisableGPU,
+		chromedp.Flag("disable-dev-shm-usage", true),
+	)
+	allocCtx, cancelAlloc := chromedp.NewExecAllocator(context.Background(), options...)
+	t.Cleanup(cancelAlloc)
+	browserCtx, cancelBrowser := chromedp.NewContext(allocCtx, chromedp.WithLogf(func(string, ...any) {}))
+	t.Cleanup(cancelBrowser)
+	browserCtx, cancelTimeout := context.WithTimeout(browserCtx, timeout)
+	t.Cleanup(cancelTimeout)
+	return browserCtx
+}
+
+func chromeExecutableForTest() string {
+	if path := os.Getenv("CHROME_BIN"); isExecutable(path) {
+		return path
+	}
+	if path := os.Getenv("CHROMIUM_BIN"); isExecutable(path) {
+		return path
+	}
+
+	var candidates []string
+	switch runtime.GOOS {
+	case "darwin":
+		candidates = append(candidates,
+			"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+			"/Applications/Chromium.app/Contents/MacOS/Chromium",
+			"/Applications/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
+		)
+	case "linux":
+		candidates = append(candidates,
+			"/usr/bin/google-chrome",
+			"/usr/bin/google-chrome-stable",
+			"/usr/bin/chromium",
+			"/usr/bin/chromium-browser",
+		)
+	}
+	for _, candidate := range candidates {
+		if isExecutable(candidate) {
+			return candidate
+		}
+	}
+
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	matches, _ := filepath.Glob(filepath.Join(home, ".cache", "puppeteer", "chrome", "*", "chrome-*", "Google Chrome for Testing.app", "Contents", "MacOS", "Google Chrome for Testing"))
+	sort.Strings(matches)
+	for i := len(matches) - 1; i >= 0; i-- {
+		if isExecutable(matches[i]) {
+			return matches[i]
+		}
+	}
+	return ""
+}
+
+func isExecutable(path string) bool {
+	if path == "" {
+		return false
+	}
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir() && info.Mode()&0o111 != 0
 }

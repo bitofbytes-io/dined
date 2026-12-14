@@ -3,14 +3,12 @@ package server
 import (
 	"context"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/bitofbytes-io/dined/internal/auth"
 	"github.com/bitofbytes-io/dined/internal/config"
-	"github.com/bitofbytes-io/dined/internal/middleware"
 	"github.com/bitofbytes-io/dined/internal/places"
 	"github.com/bitofbytes-io/dined/internal/repository"
 )
@@ -40,10 +38,7 @@ func TestRouterLooksUpSessionOncePerPage(t *testing.T) {
 
 	for _, path := range []string{"/log", "/dines"} {
 		repo.sessionLookups = 0
-		req := httptest.NewRequest(http.MethodGet, path, nil)
-		req.AddCookie(&http.Cookie{Name: middleware.CookieName, Value: token})
-		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, req)
+		rec := getWithSession(router, token, path)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s status = %d", path, rec.Code)
 		}

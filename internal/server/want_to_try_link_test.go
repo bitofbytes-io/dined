@@ -23,24 +23,14 @@ func TestRouterWantToTryListOffersMapsLinkForm(t *testing.T) {
 	}
 }
 
-func postLinkWithSession(router http.Handler, token, link string, sameOrigin bool) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodPost, "/want-to-try/link", strings.NewReader(url.Values{"maps_url": {link}}.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.AddCookie(&http.Cookie{Name: middleware.CookieName, Value: token})
-	if sameOrigin {
-		setSameOrigin(req)
-	} else {
-		req.Header.Set("Sec-Fetch-Site", "cross-site")
-	}
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	return rec
-}
-
 func TestRouterWantToTryMapsLinkLookupRejectsCrossSitePost(t *testing.T) {
 	router, token := newAuthenticatedTestRouter(t, repository.NewMemoryStore())
 
-	rec := postLinkWithSession(router, token, "https://maps.app.goo.gl/abc123", false)
+	req := newFormRequest("/want-to-try/link", url.Values{"maps_url": {"https://maps.app.goo.gl/abc123"}})
+	req.AddCookie(&http.Cookie{Name: middleware.CookieName, Value: token})
+	req.Header.Set("Sec-Fetch-Site", "cross-site")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusForbidden)
@@ -49,8 +39,7 @@ func TestRouterWantToTryMapsLinkLookupRejectsCrossSitePost(t *testing.T) {
 
 func TestRouterWantToTryMapsLinkLookupRejectsForeignOrigin(t *testing.T) {
 	router, token := newAuthenticatedTestRouter(t, repository.NewMemoryStore())
-	req := httptest.NewRequest(http.MethodPost, "/want-to-try/link", strings.NewReader(url.Values{"maps_url": {"https://maps.app.goo.gl/abc123"}}.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req := newFormRequest("/want-to-try/link", url.Values{"maps_url": {"https://maps.app.goo.gl/abc123"}})
 	req.Header.Set("Origin", "https://evil.example")
 	req.AddCookie(&http.Cookie{Name: middleware.CookieName, Value: token})
 	rec := httptest.NewRecorder()
@@ -64,8 +53,7 @@ func TestRouterWantToTryMapsLinkLookupRejectsForeignOrigin(t *testing.T) {
 
 func TestRouterWantToTryMapsLinkLookupAllowsPostWithoutOriginHeaders(t *testing.T) {
 	router, token := newAuthenticatedTestRouter(t, repository.NewMemoryStore())
-	req := httptest.NewRequest(http.MethodPost, "/want-to-try/link", strings.NewReader(url.Values{"maps_url": {"https://maps.app.goo.gl/abc123"}}.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req := newFormRequest("/want-to-try/link", url.Values{"maps_url": {"https://maps.app.goo.gl/abc123"}})
 	req.AddCookie(&http.Cookie{Name: middleware.CookieName, Value: token})
 	rec := httptest.NewRecorder()
 
@@ -85,7 +73,7 @@ func TestRouterWantToTryMapsLinkErrorKeepsThePastedLink(t *testing.T) {
 	router, token := newAuthenticatedTestRouter(t, repository.NewMemoryStore())
 	link := "https://maps.app.goo.gl/abc123"
 
-	rec := postLinkWithSession(router, token, link, true)
+	rec := postForm(router, token, "/want-to-try/link", url.Values{"maps_url": {link}})
 
 	// The test router has no Places key, so the link cannot be looked up.
 	if rec.Code != http.StatusServiceUnavailable {

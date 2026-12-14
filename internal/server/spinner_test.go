@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"strings"
 	"testing"
 	"time"
@@ -16,30 +15,20 @@ import (
 // The seeded dines are too recent to count as rested.
 func spinnerTestStore(t *testing.T) *repository.MemoryStore {
 	t.Helper()
-	ctx := context.Background()
 	store := repository.NewMemoryStore()
-	people, err := store.People(ctx)
-	if err != nil {
+	people := storePeople(t, store)
+	patio := findRestaurant(t, store, "Patio")
+	if _, err := store.SaveWantToTry(t.Context(), model.WantToTryInput{RestaurantID: &patio.ID, SuggestedByID: &people[1].ID, Note: "Salsa night"}); err != nil {
 		t.Fatal(err)
 	}
-	patio, err := store.Restaurants(ctx, "Patio")
-	if err != nil || len(patio) != 1 {
-		t.Fatalf("restaurants = %#v, err = %v", patio, err)
-	}
-	if _, err := store.SaveWantToTry(ctx, model.WantToTryInput{RestaurantID: &patio[0].ID, SuggestedByID: &people[1].ID, Note: "Salsa night"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.CreateVisit(ctx, model.VisitInput{
+	createVisit(t, store, model.VisitInput{
 		RestaurantName: "Old Haunt",
 		Address:        "9 Oven Road",
 		City:           "Durham",
 		Category:       "Pizza",
 		VisitedAt:      time.Now().AddDate(0, 0, -60),
-		PriceLevel:     2,
 		Ratings:        map[uuid.UUID]float64{people[0].ID: 8, people[1].ID: 9},
-	}); err != nil {
-		t.Fatal(err)
-	}
+	})
 	return store
 }
 
@@ -88,24 +77,17 @@ func TestRouterSpinnerPicksFromWantToTryAndRestedFavorites(t *testing.T) {
 }
 
 func TestRouterSpinnerListsPastFavoritesForReadOnlyVisitors(t *testing.T) {
-	ctx := context.Background()
 	store := spinnerTestStore(t)
-	people, err := store.People(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
+	people := storePeople(t, store)
 	// Old Haunt (60 days) is too recent for the list; Long Gone is not.
-	if _, err := store.CreateVisit(ctx, model.VisitInput{
+	createVisit(t, store, model.VisitInput{
 		RestaurantName: "Long Gone",
 		Address:        "3 Faraway Lane",
 		City:           "Cary",
 		Category:       "Thai",
 		VisitedAt:      time.Now().AddDate(0, -8, 0),
-		PriceLevel:     2,
 		Ratings:        map[uuid.UUID]float64{people[0].ID: 9, people[1].ID: 8},
-	}); err != nil {
-		t.Fatal(err)
-	}
+	})
 	router, _ := newAuthenticatedTestRouter(t, store)
 
 	body := getPublic(router, "/where-to-eat").Body.String()

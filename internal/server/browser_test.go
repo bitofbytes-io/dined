@@ -1,13 +1,8 @@
 package server
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
-	"runtime"
-	"sort"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -16,42 +11,13 @@ import (
 	"github.com/bitofbytes-io/dined/internal/model"
 	"github.com/bitofbytes-io/dined/internal/repository"
 	"github.com/chromedp/chromedp"
-	"github.com/google/uuid"
 )
 
 func TestSearchRemoveCancelDoesNotDeleteRestaurant(t *testing.T) {
-	chromePath := chromeExecutableForTest()
-	if chromePath == "" {
-		t.Skip("Chrome or Chromium executable not found")
-	}
-	// Serve static/app.js, which handles the delete dialog.
-	t.Chdir(filepath.Join("..", ".."))
-
-	storeCtx := context.Background()
 	store := repository.NewMemoryStore()
-	people, err := store.People(storeCtx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	visitID, err := store.CreateVisit(storeCtx, model.VisitInput{
-		RestaurantName: "Amigos",
-		VisitedAt:      time.Now(),
-		PickerID:       &people[0].ID,
-		PriceLevel:     2,
-		Ratings:        map[uuid.UUID]float64{people[0].ID: 8},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	restaurants, err := store.Restaurants(storeCtx, "Amigos")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(restaurants) != 1 {
-		t.Fatalf("expected one Amigos restaurant, got %d", len(restaurants))
-	}
-	restaurantID := restaurants[0].ID
-	if err := store.DeleteVisit(storeCtx, *visitID); err != nil {
+	visit := createVisit(t, store, model.VisitInput{RestaurantName: "Amigos"})
+	restaurantID := visit.Restaurant.ID
+	if err := store.DeleteVisit(t.Context(), visit.ID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -63,26 +29,12 @@ func TestSearchRemoveCancelDoesNotDeleteRestaurant(t *testing.T) {
 		}
 		router.ServeHTTP(w, r)
 	}))
-	defer server.Close()
-
-	options := append(chromedp.DefaultExecAllocatorOptions[:],
-		chromedp.ExecPath(chromePath),
-		chromedp.Headless,
-		chromedp.NoFirstRun,
-		chromedp.NoDefaultBrowserCheck,
-		chromedp.DisableGPU,
-		chromedp.Flag("disable-dev-shm-usage", true),
-	)
-	allocCtx, cancelAlloc := chromedp.NewExecAllocator(context.Background(), options...)
-	defer cancelAlloc()
-
-	browserCtx, cancelBrowser := chromedp.NewContext(allocCtx, chromedp.WithLogf(func(string, ...any) {}))
-	defer cancelBrowser()
-	browserCtx, cancelTimeout := context.WithTimeout(browserCtx, 20*time.Second)
-	defer cancelTimeout()
+	t.Cleanup(server.Close)
+	// app.js handles the delete dialog.
+	browserCtx := newBrowser(t, 20*time.Second)
 
 	var dialogOpen bool
-	err = chromedp.Do(browserCtx,
+	err := chromedp.Do(browserCtx,
 		enableNetwork(),
 		chromedp.Navigate(server.URL+"/health"),
 		setSessionCookie(server.URL, token),
@@ -103,7 +55,7 @@ func TestSearchRemoveCancelDoesNotDeleteRestaurant(t *testing.T) {
 	if got := deletePosts.Load(); got != 0 {
 		t.Fatalf("cancel posted to delete endpoint %d time(s), want 0", got)
 	}
-	remaining, err := store.Restaurants(storeCtx, "Amigos")
+	remaining, err := store.Restaurants(t.Context(), "Amigos")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,30 +65,11 @@ func TestSearchRemoveCancelDoesNotDeleteRestaurant(t *testing.T) {
 }
 
 func TestDinesFilterDialogAppliesChosenFilters(t *testing.T) {
-	chromePath := chromeExecutableForTest()
-	if chromePath == "" {
-		t.Skip("Chrome or Chromium executable not found")
-	}
-	// Serve static/app.js, which opens the dialog and submits the filters.
-	t.Chdir(filepath.Join("..", ".."))
 	router, _ := newAuthenticatedTestRouter(t, repository.NewMemoryStore())
 	server := httptest.NewServer(router)
-	defer server.Close()
-
-	options := append(chromedp.DefaultExecAllocatorOptions[:],
-		chromedp.ExecPath(chromePath),
-		chromedp.Headless,
-		chromedp.NoFirstRun,
-		chromedp.NoDefaultBrowserCheck,
-		chromedp.DisableGPU,
-		chromedp.Flag("disable-dev-shm-usage", true),
-	)
-	allocCtx, cancelAlloc := chromedp.NewExecAllocator(context.Background(), options...)
-	defer cancelAlloc()
-	browserCtx, cancelBrowser := chromedp.NewContext(allocCtx, chromedp.WithLogf(func(string, ...any) {}))
-	defer cancelBrowser()
-	browserCtx, cancelTimeout := context.WithTimeout(browserCtx, 20*time.Second)
-	defer cancelTimeout()
+	t.Cleanup(server.Close)
+	// app.js opens the dialog and submits the filters.
+	browserCtx := newBrowser(t, 20*time.Second)
 
 	var closedAfterClose bool
 	var search, status string
@@ -177,54 +110,15 @@ func TestDinesFilterDialogAppliesChosenFilters(t *testing.T) {
 // restaurant's Google result must not carry that place's ID, details or
 // category along.
 func TestLogFormPickingRestaurantReplacesOtherGooglePlace(t *testing.T) {
-	chromePath := chromeExecutableForTest()
-	if chromePath == "" {
-		t.Skip("Chrome or Chromium executable not found")
-	}
-	t.Chdir(filepath.Join("..", ".."))
-
-	storeCtx := context.Background()
 	store := repository.NewMemoryStore()
-	people, err := store.People(storeCtx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.CreateVisit(storeCtx, model.VisitInput{
-		RestaurantName: "Corner Noodles",
-		VisitedAt:      time.Now().Add(-48 * time.Hour),
-		PickerID:       &people[0].ID,
-		PriceLevel:     2,
-		Ratings:        map[uuid.UUID]float64{people[0].ID: 8},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	ids := map[string]string{}
-	for _, name := range []string{"Corner Noodles", "El Patio Verde"} {
-		restaurants, err := store.Restaurants(storeCtx, name)
-		if err != nil || len(restaurants) != 1 {
-			t.Fatalf("find %s: %#v, %v", name, restaurants, err)
-		}
-		ids[name] = restaurants[0].ID.String()
-	}
+	people := storePeople(t, store)
+	corner := createVisit(t, store, model.VisitInput{RestaurantName: "Corner Noodles", VisitedAt: time.Now().Add(-48 * time.Hour)}).Restaurant
+	patioID := findRestaurant(t, store, "El Patio Verde").ID.String()
 
 	router, token := newAuthenticatedTestRouter(t, store)
 	server := httptest.NewServer(router)
-	defer server.Close()
-
-	options := append(chromedp.DefaultExecAllocatorOptions[:],
-		chromedp.ExecPath(chromePath),
-		chromedp.Headless,
-		chromedp.NoFirstRun,
-		chromedp.NoDefaultBrowserCheck,
-		chromedp.DisableGPU,
-		chromedp.Flag("disable-dev-shm-usage", true),
-	)
-	allocCtx, cancelAlloc := chromedp.NewExecAllocator(context.Background(), options...)
-	defer cancelAlloc()
-	browserCtx, cancelBrowser := chromedp.NewContext(allocCtx, chromedp.WithLogf(func(string, ...any) {}))
-	defer cancelBrowser()
-	browserCtx, cancelTimeout := context.WithTimeout(browserCtx, 20*time.Second)
-	defer cancelTimeout()
+	t.Cleanup(server.Close)
+	browserCtx := newBrowser(t, 20*time.Second)
 
 	// The "Log this dine" link for Hank's Downtown Diner's Google result.
 	logURL := server.URL + "/log?restaurant_name=Hank%27s+Downtown+Diner&address=101+Main+Street&city=Raleigh" +
@@ -251,7 +145,7 @@ func TestLogFormPickingRestaurantReplacesOtherGooglePlace(t *testing.T) {
 	}
 	hanks := fields{GooglePlaceID: "demo-hanks", Phone: "919-555-0100", Website: "https://hanks.example", Latitude: "35.779600", Longitude: "-78.638200", GoogleRating: "4.3", GooglePriceLevel: "2", Category: "American"}
 	var picked, unpicked, patio, backToCorner fields
-	err = chromedp.Do(browserCtx,
+	err := chromedp.Do(browserCtx,
 		enableNetwork(),
 		chromedp.Navigate(server.URL+"/health"),
 		setSessionCookie(server.URL, token),
@@ -273,20 +167,20 @@ func TestLogFormPickingRestaurantReplacesOtherGooglePlace(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if want := (fields{RestaurantID: ids["Corner Noodles"]}); picked != want {
+	if want := (fields{RestaurantID: corner.ID.String()}); picked != want {
 		t.Fatalf("after picking Corner Noodles: %#v, want %#v", picked, want)
 	}
 	if unpicked != hanks {
 		t.Fatalf("after un-picking: %#v, want Hank's Google place restored %#v", unpicked, hanks)
 	}
-	if want := (fields{RestaurantID: ids["El Patio Verde"], GooglePlaceID: "demo-patio", Category: "Mexican"}); patio != want {
+	if want := (fields{RestaurantID: patioID, GooglePlaceID: "demo-patio", Category: "Mexican"}); patio != want {
 		t.Fatalf("after picking El Patio Verde: %#v, want %#v", patio, want)
 	}
-	if want := (fields{RestaurantID: ids["Corner Noodles"]}); backToCorner != want {
+	if want := (fields{RestaurantID: corner.ID.String()}); backToCorner != want {
 		t.Fatalf("after switching to Corner Noodles: %#v, want %#v", backToCorner, want)
 	}
 
-	visits, err := store.Visits(storeCtx, 1)
+	visits, err := store.Visits(t.Context(), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -296,56 +190,4 @@ func TestLogFormPickingRestaurantReplacesOtherGooglePlace(t *testing.T) {
 	if corner := visits[0].Restaurant; corner.GooglePlaceID != nil || corner.Phone != nil || corner.Latitude != nil {
 		t.Fatalf("Corner Noodles gained Google details: %#v", corner)
 	}
-}
-
-func chromeExecutableForTest() string {
-	if path := os.Getenv("CHROME_BIN"); isExecutable(path) {
-		return path
-	}
-	if path := os.Getenv("CHROMIUM_BIN"); isExecutable(path) {
-		return path
-	}
-
-	var candidates []string
-	switch runtime.GOOS {
-	case "darwin":
-		candidates = append(candidates,
-			"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-			"/Applications/Chromium.app/Contents/MacOS/Chromium",
-			"/Applications/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
-		)
-	case "linux":
-		candidates = append(candidates,
-			"/usr/bin/google-chrome",
-			"/usr/bin/google-chrome-stable",
-			"/usr/bin/chromium",
-			"/usr/bin/chromium-browser",
-		)
-	}
-	for _, candidate := range candidates {
-		if isExecutable(candidate) {
-			return candidate
-		}
-	}
-
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	matches, _ := filepath.Glob(filepath.Join(home, ".cache", "puppeteer", "chrome", "*", "chrome-*", "Google Chrome for Testing.app", "Contents", "MacOS", "Google Chrome for Testing"))
-	sort.Strings(matches)
-	for i := len(matches) - 1; i >= 0; i-- {
-		if isExecutable(matches[i]) {
-			return matches[i]
-		}
-	}
-	return ""
-}
-
-func isExecutable(path string) bool {
-	if path == "" {
-		return false
-	}
-	info, err := os.Stat(path)
-	return err == nil && !info.IsDir() && info.Mode()&0o111 != 0
 }

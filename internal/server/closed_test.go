@@ -2,14 +2,11 @@ package server
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 
-	"github.com/bitofbytes-io/dined/internal/middleware"
 	"github.com/bitofbytes-io/dined/internal/model"
-	"github.com/bitofbytes-io/dined/internal/repository"
 )
 
 // postRestaurantForm saves a restaurant's edit form the way the page posts it.
@@ -19,13 +16,7 @@ func postRestaurantForm(t *testing.T, router http.Handler, token string, restaur
 	if closed {
 		form.Set("closed", "true")
 	}
-	req := httptest.NewRequest(http.MethodPost, "/restaurants/"+restaurant.ID.String(), strings.NewReader(form.Encode()))
-	setSameOrigin(req)
-	req.AddCookie(&http.Cookie{Name: middleware.CookieName, Value: token})
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	if rec.Code != http.StatusSeeOther {
+	if rec := postForm(router, token, "/restaurants/"+restaurant.ID.String(), form); rec.Code != http.StatusSeeOther {
 		t.Fatalf("save restaurant = %d: %s", rec.Code, rec.Body.String())
 	}
 }
@@ -80,13 +71,4 @@ func TestRouterClosedRestaurantsLeaveSpinnerAndWantToTryButKeepHistory(t *testin
 	if body := getPublic(router, "/where-to-eat").Body.String(); !strings.Contains(body, "1 place in the hat") {
 		t.Fatalf("reopened restaurant should be back in the hat:\n%s", body)
 	}
-}
-
-func findRestaurant(t *testing.T, store *repository.MemoryStore, query string) model.Restaurant {
-	t.Helper()
-	restaurants, err := store.Restaurants(t.Context(), query)
-	if err != nil || len(restaurants) != 1 {
-		t.Fatalf("restaurants %q = %#v, err = %v", query, restaurants, err)
-	}
-	return restaurants[0]
 }

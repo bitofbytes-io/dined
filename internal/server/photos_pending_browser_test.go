@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -22,23 +21,15 @@ const photoPendingMessage = "Photos are still being prepared. Try again in a mom
 // before any document listener runs. The save button stays disabled until the
 // photo lands, and the saved dine then carries it.
 func TestPhotoFormsBlockSavingWhileCompressing(t *testing.T) {
-	chromePath := chromeExecutableForTest()
-	if chromePath == "" {
-		t.Skip("Chrome or Chromium executable not found")
-	}
-	t.Chdir(filepath.Join("..", ".."))
-
-	ctx := context.Background()
 	store := repository.NewMemoryStore()
-	people, visitID := seedSlowPhotoVisit(t, store)
+	people := storePeople(t, store)
+	visitID := createVisit(t, store, model.VisitInput{RestaurantName: "Slow Photo Diner"}).ID
 	photoPath := writePickPhoto(t)
 
 	router, token := newAuthenticatedTestRouter(t, store)
 	server := httptest.NewServer(router)
-	defer server.Close()
-
-	browserCtx, cancelBrowser := newPhotoBrowserContext(t, chromePath)
-	defer cancelBrowser()
+	t.Cleanup(server.Close)
+	browserCtx := newBrowser(t, 30*time.Second)
 
 	// holdImages keeps picked photos "compressing" until releaseImages runs, and
 	// counts every htmx request and native submit that goes out meanwhile.
@@ -105,7 +96,7 @@ func TestPhotoFormsBlockSavingWhileCompressing(t *testing.T) {
 		t.Fatalf("log form while compressing: %d requests sent, error=%q", sentLog, logError)
 	}
 
-	visit, err := store.Visit(ctx, visitID)
+	visit, err := store.Visit(t.Context(), visitID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,20 +108,13 @@ func TestPhotoFormsBlockSavingWhileCompressing(t *testing.T) {
 // A canvas that cannot be drawn on (getContext returns null) must fail the
 // photo, not leave it pending and the save button disabled for good.
 func TestPhotoCompressionFailureReleasesPendingPhoto(t *testing.T) {
-	chromePath := chromeExecutableForTest()
-	if chromePath == "" {
-		t.Skip("Chrome or Chromium executable not found")
-	}
-	t.Chdir(filepath.Join("..", ".."))
-
 	store := repository.NewMemoryStore()
-	_, visitID := seedSlowPhotoVisit(t, store)
+	visitID := createVisit(t, store, model.VisitInput{RestaurantName: "Slow Photo Diner"}).ID
 	photoPath := writePickPhoto(t)
 	router, token := newAuthenticatedTestRouter(t, store)
 	server := httptest.NewServer(router)
-	defer server.Close()
-	browserCtx, cancelBrowser := newPhotoBrowserContext(t, chromePath)
-	defer cancelBrowser()
+	t.Cleanup(server.Close)
+	browserCtx := newBrowser(t, 30*time.Second)
 
 	var disabled, errorText string
 	var tiles int
@@ -156,20 +140,13 @@ func TestPhotoCompressionFailureReleasesPendingPhoto(t *testing.T) {
 // An edit form cached by htmx while a photo compressed has its save button
 // disabled; restoring it on Back must not leave the button stuck.
 func TestEditFormRestoredFromHistoryEnablesSave(t *testing.T) {
-	chromePath := chromeExecutableForTest()
-	if chromePath == "" {
-		t.Skip("Chrome or Chromium executable not found")
-	}
-	t.Chdir(filepath.Join("..", ".."))
-
 	store := repository.NewMemoryStore()
-	_, visitID := seedSlowPhotoVisit(t, store)
+	visitID := createVisit(t, store, model.VisitInput{RestaurantName: "Slow Photo Diner"}).ID
 	photoPath := writePickPhoto(t)
 	router, token := newAuthenticatedTestRouter(t, store)
 	server := httptest.NewServer(router)
-	defer server.Close()
-	browserCtx, cancelBrowser := newPhotoBrowserContext(t, chromePath)
-	defer cancelBrowser()
+	t.Cleanup(server.Close)
+	browserCtx := newBrowser(t, 30*time.Second)
 
 	// The picked photo stays "compressing" because its image never loads.
 	const holdImages = `(() => {
@@ -209,27 +186,6 @@ func TestEditFormRestoredFromHistoryEnablesSave(t *testing.T) {
 	}
 }
 
-// seedSlowPhotoVisit stores one dine to edit and returns the people and its ID.
-func seedSlowPhotoVisit(t *testing.T, store *repository.MemoryStore) ([]model.Person, uuid.UUID) {
-	t.Helper()
-	ctx := context.Background()
-	people, err := store.People(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	visitID, err := store.CreateVisit(ctx, model.VisitInput{
-		RestaurantName: "Slow Photo Diner",
-		VisitedAt:      time.Now(),
-		PickerID:       &people[0].ID,
-		PriceLevel:     2,
-		Ratings:        map[uuid.UUID]float64{people[0].ID: 8},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return people, *visitID
-}
-
 func writePickPhoto(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "pick.jpg")
@@ -237,26 +193,6 @@ func writePickPhoto(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return path
-}
-
-func newPhotoBrowserContext(t *testing.T, chromePath string) (context.Context, context.CancelFunc) {
-	t.Helper()
-	options := append(chromedp.DefaultExecAllocatorOptions[:],
-		chromedp.ExecPath(chromePath),
-		chromedp.Headless,
-		chromedp.NoFirstRun,
-		chromedp.NoDefaultBrowserCheck,
-		chromedp.DisableGPU,
-		chromedp.Flag("disable-dev-shm-usage", true),
-	)
-	allocCtx, cancelAlloc := chromedp.NewExecAllocator(context.Background(), options...)
-	browserCtx, cancelBrowser := chromedp.NewContext(allocCtx, chromedp.WithLogf(func(string, ...any) {}))
-	browserCtx, cancelTimeout := context.WithTimeout(browserCtx, 30*time.Second)
-	return browserCtx, func() {
-		cancelTimeout()
-		cancelBrowser()
-		cancelAlloc()
-	}
 }
 
 // openEditPageByBoost loads /dines, then follows the dine's edit link with
