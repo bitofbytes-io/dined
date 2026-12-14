@@ -22,7 +22,7 @@
     {{with .WantToTryItem}}<p class="place-source">From Want to Try · {{wantToTryIdea .SuggestedBy}}</p><input type="hidden" name="want_to_try" value="{{.ID}}">{{end}}
     <div class="console-grid">
 	      <section class="form-section restaurant-console">
-	        <input type="hidden" name="restaurant_id" value="{{.PrefillRestaurantID}}">
+	        <input type="hidden" name="restaurant_id" value="{{.PrefillRestaurantID}}"{{if .WantToTryItem}} data-prefill-id="{{.PrefillRestaurantID}}"{{end}}>
 	        <input type="hidden" name="city" value="{{.PrefillCity}}">
 	        <input type="hidden" name="latitude" value="{{.PrefillLatitude}}">
 	        <input type="hidden" name="longitude" value="{{.PrefillLongitude}}">

@@ -10,7 +10,35 @@ import (
 	"github.com/bitofbytes-io/dined/internal/model"
 	"github.com/bitofbytes-io/dined/internal/repository"
 	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/kb"
 )
+
+func TestLogWantToTryOutsideRestaurantSuggestions(t *testing.T) {
+	browser, store, _ := logLookupBrowser(t)
+	seedVisits(t, store, 50) // Keep Willow Kitchen outside the first 50 restaurants.
+	id, err := store.SaveWantToTry(t.Context(), model.WantToTryInput{RestaurantName: "Willow Kitchen"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	logURL, err := chromedp.Run(browser, chromedp.Location())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := chromedp.Do(browser,
+		chromedp.Navigate(logURL+"?want_to_try="+id.String()),
+		// Undo a name edit so selection runs before HTMX reads the form.
+		chromedp.SendKeys(css(`input[name="restaurant_name"]`), "x"+kb.Backspace),
+		chromedp.SendKeys(css(`[data-half-step-rating]`), "8"),
+		chromedp.Click(css(`[data-log-submit]`)),
+		chromedp.Poll[chromedp.Void](`location.pathname !== "/log"`),
+	); err != nil {
+		t.Fatal(err)
+	}
+	item, err := store.WantToTryItem(t.Context(), *id)
+	if err != nil || item == nil || item.DoneAt == nil {
+		t.Fatalf("logging the original restaurant should close the item, got %#v, err = %v", item, err)
+	}
+}
 
 func TestWantToTrySheetSavesWithoutLeavingThePage(t *testing.T) {
 	chromePath := chromeExecutableForTest()
