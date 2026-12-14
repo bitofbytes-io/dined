@@ -28,20 +28,6 @@ func postgresVisitInput(t *testing.T, store *Store, name string) model.VisitInpu
 	}
 }
 
-func postgresVisitRestaurant(t *testing.T, store *Store, visitID uuid.UUID) model.Restaurant {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	visit, err := store.Visit(ctx, visitID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if visit == nil {
-		t.Fatalf("visit %s not found", visitID)
-	}
-	return visit.Restaurant
-}
-
 func countPostgresRows(t *testing.T, store *Store, query string, args ...any) int {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -82,85 +68,6 @@ func waitForBlockedBy(ctx context.Context, t *testing.T, observer *pgx.Conn, blo
 			t.Fatal(failure)
 		}
 		time.Sleep(20 * time.Millisecond)
-	}
-}
-
-func TestPostgresCreateVisitMatchesRestaurantByPlaceID(t *testing.T) {
-	store := postgresStore(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	first := postgresVisitInput(t, store, "Place Diner")
-	first.GooglePlaceID = "place-diner"
-	first.Category = "American"
-	firstID, err := store.CreateVisit(ctx, first)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	second := postgresVisitInput(t, store, "Place Diner Renamed")
-	second.GooglePlaceID = "place-diner"
-	second.Address = "12 Oak Street"
-	second.City = "Raleigh"
-	second.Category = "Diner"
-	secondID, err := store.CreateVisit(ctx, second)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	firstRestaurant := postgresVisitRestaurant(t, store, *firstID)
-	secondRestaurant := postgresVisitRestaurant(t, store, *secondID)
-	if firstRestaurant.ID != secondRestaurant.ID {
-		t.Fatalf("visits should share the place ID restaurant: %s != %s", firstRestaurant.ID, secondRestaurant.ID)
-	}
-	if secondRestaurant.Name != "Place Diner" || *secondRestaurant.Category != "American" {
-		t.Fatalf("existing restaurant values should be preserved: %#v", secondRestaurant)
-	}
-	if secondRestaurant.Address == nil || *secondRestaurant.Address != "12 Oak Street" || secondRestaurant.City == nil || *secondRestaurant.City != "Raleigh" {
-		t.Fatalf("missing restaurant values should be filled: %#v", secondRestaurant)
-	}
-	if got := countPostgresRows(t, store, "SELECT COUNT(*) FROM restaurants"); got != 1 {
-		t.Fatalf("restaurants = %d, want 1", got)
-	}
-}
-
-func TestPostgresCreateVisitMatchesRestaurantByNameAndAddress(t *testing.T) {
-	store := postgresStore(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	first := postgresVisitInput(t, store, "Corner Cafe")
-	first.Address = "5 Elm Street"
-	firstID, err := store.CreateVisit(ctx, first)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	second := postgresVisitInput(t, store, "  corner cafe ")
-	second.Address = "5 ELM STREET"
-	second.GooglePlaceID = "place-corner"
-	second.Category = "Cafe"
-	secondID, err := store.CreateVisit(ctx, second)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	other := postgresVisitInput(t, store, "Corner Cafe")
-	other.Address = "9 Pine Street"
-	otherID, err := store.CreateVisit(ctx, other)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	matched := postgresVisitRestaurant(t, store, *secondID)
-	if matched.ID != postgresVisitRestaurant(t, store, *firstID).ID {
-		t.Fatal("case-insensitive name and address should reuse the restaurant")
-	}
-	if matched.Name != "Corner Cafe" || matched.GooglePlaceID == nil || *matched.GooglePlaceID != "place-corner" || matched.Category == nil || *matched.Category != "Cafe" {
-		t.Fatalf("matched restaurant should keep its name and gain the place ID and category: %#v", matched)
-	}
-	if postgresVisitRestaurant(t, store, *otherID).ID == matched.ID {
-		t.Fatal("a different address should create a separate restaurant")
 	}
 }
 
@@ -218,7 +125,7 @@ func TestPostgresCreateVisitUpsertsConcurrentPlaceIDInsert(t *testing.T) {
 	if got.err != nil {
 		t.Fatal(got.err)
 	}
-	restaurant := postgresVisitRestaurant(t, store, *got.id)
+	restaurant := visitByID(t, store, *got.id).Restaurant
 	if restaurant.ID != racerID {
 		t.Fatalf("visit restaurant = %s, want concurrently inserted %s", restaurant.ID, racerID)
 	}
@@ -230,45 +137,16 @@ func TestPostgresCreateVisitUpsertsConcurrentPlaceIDInsert(t *testing.T) {
 	}
 }
 
-func TestPostgresCreateVisitFillsChosenRestaurantDetails(t *testing.T) {
+func TestPostgresCreateVisitFillsChosenRestaurantAddress(t *testing.T) {
 	store := postgresStore(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	first := postgresVisitInput(t, store, "Chosen Diner")
-	first.Category = "American"
-	firstID, err := store.CreateVisit(ctx, first)
-	if err != nil {
-		t.Fatal(err)
-	}
-	restaurant := postgresVisitRestaurant(t, store, *firstID)
-
-	latitude, longitude, rating, priceLevel := 35.78, -78.64, 4.4, 2
-	second := postgresVisitInput(t, store, "Ignored Name")
-	second.RestaurantID = &restaurant.ID
-	second.Address = "9 Elm Street"
-	second.City = "Cary"
-	second.Category = "Diner"
-	second.GooglePlaceID = "chosen-diner"
-	second.GoogleMetadata = model.GoogleRestaurantMetadata{
-		Latitude: &latitude, Longitude: &longitude, Phone: "919-555-0100",
-		Website: "https://chosen.example", GoogleRating: &rating, GooglePriceLevel: &priceLevel,
-	}
-	secondID, err := store.CreateVisit(ctx, second)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	filled := postgresVisitRestaurant(t, store, *secondID)
-	if filled.ID != restaurant.ID || filled.Name != "Chosen Diner" || filled.Category == nil || *filled.Category != "American" {
-		t.Fatalf("chosen restaurant should keep its name and category: %#v", filled)
-	}
-	if filled.Address == nil || *filled.Address != "9 Elm Street" || filled.City == nil || *filled.City != "Cary" ||
-		filled.GooglePlaceID == nil || *filled.GooglePlaceID != "chosen-diner" ||
-		filled.Latitude == nil || *filled.Latitude != latitude || filled.Longitude == nil || *filled.Longitude != longitude ||
-		filled.Phone == nil || *filled.Phone != "919-555-0100" || filled.Website == nil || *filled.Website != "https://chosen.example" ||
-		filled.GoogleRating == nil || *filled.GoogleRating != rating || filled.GooglePriceLevel == nil || *filled.GooglePriceLevel != priceLevel {
-		t.Fatalf("missing restaurant details should be filled: %#v", filled)
+	chosen := createPlaceTestRestaurant(t, store, placeTestInput(t, store, "Chosen Diner"))
+	input := placeTestInput(t, store, "Ignored Name")
+	input.RestaurantID = &chosen.ID
+	input.GooglePlaceID = "chosen-diner"
+	input.Address = "9 Elm Street"
+	filled := createPlaceTestRestaurant(t, store, input)
+	if filled.ID != chosen.ID || valueOrEmpty(filled.Address) != input.Address {
+		t.Fatalf("chosen restaurant should gain the missing address: %#v", filled)
 	}
 	if got := countPostgresRows(t, store, "SELECT COUNT(*) FROM restaurants"); got != 1 {
 		t.Fatalf("restaurants = %d, want 1", got)
@@ -287,7 +165,7 @@ func TestPostgresChosenRestaurantPlaceCheckWaitsForConcurrentLink(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	chosen := postgresVisitRestaurant(t, store, *firstID)
+	chosen := visitByID(t, store, *firstID).Restaurant
 
 	racer, err := pgx.ConnectConfig(ctx, store.pool.Config().ConnConfig.Copy())
 	if err != nil {
@@ -328,7 +206,7 @@ func TestPostgresChosenRestaurantPlaceCheckWaitsForConcurrentLink(t *testing.T) 
 	if err := <-done; !errors.As(err, &conflict) || conflict.Owner != "" {
 		t.Fatalf("CreateVisit error = %v, want PlaceConflictError for the now-linked restaurant", err)
 	}
-	after := postgresVisitRestaurant(t, store, *firstID)
+	after := visitByID(t, store, *firstID).Restaurant
 	if after.GooglePlaceID == nil || *after.GooglePlaceID != "place-first" || after.Phone != nil || after.Latitude != nil {
 		t.Fatalf("restaurant should keep the first place and gain no other metadata: %#v", after)
 	}

@@ -15,46 +15,6 @@ import (
 // Postgres Want to Try rules. Each expects a store with the four seeded
 // people and no restaurants or visits.
 
-func TestMemoryStoreWantToTrySaveListAndDelete(t *testing.T) {
-	assertWantToTrySaveListAndDelete(t, emptyMemoryStore())
-}
-
-func TestPostgresWantToTrySaveListAndDelete(t *testing.T) {
-	assertWantToTrySaveListAndDelete(t, postgresStore(t))
-}
-
-func TestMemoryStoreWantToTryClearsWhenDineLogged(t *testing.T) {
-	assertWantToTryClearsWhenDineLogged(t, emptyMemoryStore())
-}
-
-func TestPostgresWantToTryClearsWhenDineLogged(t *testing.T) {
-	assertWantToTryClearsWhenDineLogged(t, postgresStore(t))
-}
-
-func TestMemoryStoreWantToTryClearsWhenDineMovedThere(t *testing.T) {
-	assertWantToTryClearsWhenDineMovedThere(t, emptyMemoryStore())
-}
-
-func TestPostgresWantToTryClearsWhenDineMovedThere(t *testing.T) {
-	assertWantToTryClearsWhenDineMovedThere(t, postgresStore(t))
-}
-
-func TestMemoryStoreWantToTryRejectsBadInput(t *testing.T) {
-	assertWantToTryRejectsBadInput(t, emptyMemoryStore())
-}
-
-func TestPostgresWantToTryRejectsBadInput(t *testing.T) {
-	assertWantToTryRejectsBadInput(t, postgresStore(t))
-}
-
-func TestMemoryStoreWantToTryGoesWithDeletedRestaurant(t *testing.T) {
-	assertWantToTryGoesWithDeletedRestaurant(t, emptyMemoryStore())
-}
-
-func TestPostgresWantToTryGoesWithDeletedRestaurant(t *testing.T) {
-	assertWantToTryGoesWithDeletedRestaurant(t, postgresStore(t))
-}
-
 func saveWantToTry(t *testing.T, store DinerStore, input model.WantToTryInput) uuid.UUID {
 	t.Helper()
 	id, err := store.SaveWantToTry(context.Background(), input)

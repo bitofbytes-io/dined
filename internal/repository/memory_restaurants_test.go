@@ -131,14 +131,15 @@ func TestMemoryStoreUpdateRestaurantGoogleMetadataRefreshesExistingValues(t *tes
 	lng := -78.7
 	rating := 4.9
 	price := 3
-	if err := store.UpdateRestaurantGoogleMetadata(context.Background(), restaurantID, model.GoogleRestaurantMetadata{
+	metadata := model.GoogleRestaurantMetadata{
 		Latitude:         &lat,
 		Longitude:        &lng,
 		Phone:            "919-555-0101",
 		Website:          "https://fresh.example",
 		GoogleRating:     &rating,
 		GooglePriceLevel: &price,
-	}); err != nil {
+	}
+	if err := store.UpdateRestaurantGoogleMetadata(context.Background(), restaurantID, metadata); err != nil {
 		t.Fatal(err)
 	}
 
@@ -146,13 +147,7 @@ func TestMemoryStoreUpdateRestaurantGoogleMetadataRefreshesExistingValues(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertRestaurantGoogleMetadata(t, *restaurant, rating, price, lat, lng)
-	if restaurant.Phone == nil || *restaurant.Phone != "919-555-0101" {
-		t.Fatalf("Phone = %#v, want refreshed value", restaurant.Phone)
-	}
-	if restaurant.Website == nil || *restaurant.Website != "https://fresh.example" {
-		t.Fatalf("Website = %#v, want refreshed value", restaurant.Website)
-	}
+	assertRestaurantGoogleMetadata(t, *restaurant, metadata)
 	if restaurant.Category == nil || *restaurant.Category != "Southern" {
 		t.Fatalf("Category = %#v, want existing value preserved when refresh category is empty", restaurant.Category)
 	}

@@ -213,8 +213,8 @@ func assertAggregatesNeedTwoRaters(t *testing.T, store DinerStore) {
 			t.Fatalf("top restaurants = %#v, want %v", stats.TopRestaurants, wantTop)
 		}
 	}
-	if top := stats.TopRestaurants[0]; top.RatingCount != 3 || top.VisitCount != 1 {
-		t.Fatalf("Group Grill counts = %d ratings/%d visits, want 3/1", top.RatingCount, top.VisitCount)
+	if top := stats.TopRestaurants[0]; top.RatingCount != 3 || top.VisitCount != 1 || math.Abs(top.AverageRating-9) > 0.001 {
+		t.Fatalf("Group Grill = %#v, want 3 ratings over 1 visit averaging 9", top)
 	}
 	if pair := stats.TopRestaurants[3]; pair.RatingCount != 2 || pair.VisitCount != 1 || math.Abs(pair.AverageRating-6.5) > 0.001 {
 		t.Fatalf("Pair Place = %#v, want 2 ratings over 1 counted visit averaging 6.5", pair)
