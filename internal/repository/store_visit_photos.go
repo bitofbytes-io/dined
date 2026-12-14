@@ -77,7 +77,7 @@ func nonNilPhotoIDs(ids []uuid.UUID) []uuid.UUID {
 // loadVisitPhotos attaches metadata only; image bodies are fetched by the photo endpoint.
 func (s *Store) loadVisitPhotos(ctx context.Context, ids []uuid.UUID, byID map[uuid.UUID]*model.Visit) error {
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, visit_id, '', content_type, byte_count, sort_order, created_at
+		SELECT id, visit_id, content_type, byte_count, sort_order, created_at
 		FROM visit_photos
 		WHERE visit_id = ANY($1)
 		ORDER BY sort_order, created_at, id`, ids)
@@ -85,34 +85,17 @@ func (s *Store) loadVisitPhotos(ctx context.Context, ids []uuid.UUID, byID map[u
 		return fmt.Errorf("list visit photos: %w", err)
 	}
 	defer rows.Close()
-	photos, err := scanVisitPhotos(rows)
-	if err != nil {
-		return fmt.Errorf("scan visit photos: %w", err)
-	}
-	for _, photo := range photos {
+	for rows.Next() {
+		var photo model.VisitPhoto
+		if err := rows.Scan(&photo.ID, &photo.VisitID, &photo.ContentType, &photo.ByteCount, &photo.SortOrder, &photo.CreatedAt); err != nil {
+			return fmt.Errorf("scan visit photos: %w", err)
+		}
 		if visit := byID[photo.VisitID]; visit != nil {
 			visit.Photos = append(visit.Photos, photo)
 		}
 	}
-	return nil
-}
-
-func scanVisitPhotos(rows pgx.Rows) ([]model.VisitPhoto, error) {
-	var photos []model.VisitPhoto
-	for rows.Next() {
-		var photo model.VisitPhoto
-		if err := rows.Scan(
-			&photo.ID,
-			&photo.VisitID,
-			&photo.DataURI,
-			&photo.ContentType,
-			&photo.ByteCount,
-			&photo.SortOrder,
-			&photo.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		photos = append(photos, photo)
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("scan visit photos: %w", err)
 	}
-	return photos, rows.Err()
+	return nil
 }

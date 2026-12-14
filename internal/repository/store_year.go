@@ -118,13 +118,6 @@ func (s *Store) YearInReview(ctx context.Context, year int) (model.YearInReview,
 	if err != nil {
 		return review, fmt.Errorf("year top picks: %w", err)
 	}
-	defer pickRows.Close()
-	for pickRows.Next() {
-		var pick model.PersonTopPick
-		if err := pickRows.Scan(&pick.Person, &pick.RestaurantID, &pick.Restaurant, &pick.AverageRating); err != nil {
-			return review, fmt.Errorf("scan year top pick: %w", err)
-		}
-		review.TopPicks = append(review.TopPicks, pick)
-	}
-	return review, pickRows.Err()
+	review.TopPicks, err = collectByPosition[model.PersonTopPick](pickRows, "scan year top pick")
+	return review, err
 }

@@ -17,7 +17,6 @@ func (s *Store) Visit(ctx context.Context, id uuid.UUID) (*model.Visit, error) {
 	if err != nil {
 		return nil, fmt.Errorf("visit: %w", err)
 	}
-	defer rows.Close()
 
 	visits, err := s.scanVisits(ctx, rows, withPhotoMetadata)
 	if err != nil {
@@ -47,7 +46,6 @@ func (s *Store) VisitsPage(ctx context.Context, filter model.VisitFilter, limit,
 	if err != nil {
 		return nil, fmt.Errorf("list visits: %w", err)
 	}
-	defer rows.Close()
 	return s.scanVisits(ctx, rows, withPhotoMetadata)
 }
 
@@ -171,7 +169,6 @@ func (s *Store) RestaurantVisits(ctx context.Context, restaurantID uuid.UUID) ([
 	if err != nil {
 		return nil, fmt.Errorf("list restaurant visits: %w", err)
 	}
-	defer rows.Close()
 	return s.scanVisits(ctx, rows, withPhotoMetadata)
 }
 
@@ -185,7 +182,6 @@ func (s *Store) RestaurantVisitSummaries(ctx context.Context, restaurantIDs []uu
 	if err != nil {
 		return nil, fmt.Errorf("list restaurant visit summaries: %w", err)
 	}
-	defer rows.Close()
 	visits, err := s.scanVisits(ctx, rows, withoutPhotos)
 	if err != nil {
 		return nil, err
@@ -216,34 +212,12 @@ func (s *Store) scanVisits(ctx context.Context, rows pgx.Rows, photos photoDetai
 		var visit model.Visit
 		var pickerID *uuid.UUID
 		var pickerName, pickerAvatarColor *string
-		err := rows.Scan(
-			&visit.ID,
-			&visit.VisitedAt,
-			&visit.PriceLevel,
-			&visit.Notes,
-			&visit.CreatedAt,
-			&visit.UpdatedAt,
-			&pickerID,
-			&pickerName,
-			&pickerAvatarColor,
-			&visit.Restaurant.ID,
-			&visit.Restaurant.Name,
-			&visit.Restaurant.Address,
-			&visit.Restaurant.City,
-			&visit.Restaurant.Latitude,
-			&visit.Restaurant.Longitude,
-			&visit.Restaurant.Phone,
-			&visit.Restaurant.Website,
-			&visit.Restaurant.GooglePlaceID,
-			&visit.Restaurant.GoogleRating,
-			&visit.Restaurant.GooglePriceLevel,
-			&visit.Restaurant.Category,
-			&visit.Restaurant.IsChain,
-			&visit.Restaurant.ClosedAt,
-			&visit.Restaurant.CreatedAt,
-			&visit.Restaurant.UpdatedAt,
-		)
-		if err != nil {
+		dest := []any{
+			&visit.ID, &visit.VisitedAt, &visit.PriceLevel, &visit.Notes, &visit.CreatedAt, &visit.UpdatedAt,
+			&pickerID, &pickerName, &pickerAvatarColor,
+		}
+		dest = append(dest, restaurantDest(&visit.Restaurant)...)
+		if err := rows.Scan(dest...); err != nil {
 			return nil, fmt.Errorf("scan visit: %w", err)
 		}
 		if pickerID != nil {
@@ -342,10 +316,7 @@ func (s *Store) loadVisitTags(ctx context.Context, ids []uuid.UUID, byID map[uui
 func visitSelectSQL() string {
 	return `
 		SELECT v.id, v.visited_at, v.price_level, v.notes, v.created_at, v.updated_at,
-		       p.id, p.name, p.avatar_color,
-		       r.id, r.name, r.address, r.city, r.latitude, r.longitude, r.phone, r.website,
-		       r.google_place_id, r.google_rating, r.google_price_level, r.category,
-		       r.is_chain, r.closed_at, r.created_at, r.updated_at
+		       p.id, p.name, p.avatar_color, ` + restaurantColumns + `
 		FROM dining_visits v
 		LEFT JOIN persons p ON p.id = v.picked_by_person_id
 		JOIN restaurants r ON r.id = v.restaurant_id`

@@ -8,6 +8,7 @@ import (
 
 	"github.com/bitofbytes-io/dined/internal/model"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -70,17 +71,7 @@ func (s *Store) People(ctx context.Context) ([]model.Person, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list people: %w", err)
 	}
-	defer rows.Close()
-
-	var people []model.Person
-	for rows.Next() {
-		var person model.Person
-		if err := rows.Scan(&person.ID, &person.Name, &person.AvatarColor); err != nil {
-			return nil, fmt.Errorf("scan person: %w", err)
-		}
-		people = append(people, person)
-	}
-	return people, rows.Err()
+	return collectByPosition[model.Person](rows, "scan person")
 }
 
 func (s *Store) Tags(ctx context.Context) ([]model.Tag, error) {
@@ -88,17 +79,19 @@ func (s *Store) Tags(ctx context.Context) ([]model.Tag, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list tags: %w", err)
 	}
-	defer rows.Close()
+	return collectByPosition[model.Tag](rows, "scan tag")
+}
 
-	var tags []model.Tag
-	for rows.Next() {
-		var tag model.Tag
-		if err := rows.Scan(&tag.ID, &tag.Name); err != nil {
-			return nil, fmt.Errorf("scan tag: %w", err)
-		}
-		tags = append(tags, tag)
+// collectByPosition requires the SELECT columns to match T's fields in order.
+func collectByPosition[T any](rows pgx.Rows, operation string) ([]T, error) {
+	items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[T])
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", operation, err)
 	}
-	return tags, rows.Err()
+	if len(items) == 0 {
+		return nil, nil
+	}
+	return items, nil
 }
 
 func nullableString(value string) *string {

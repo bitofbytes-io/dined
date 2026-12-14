@@ -12,10 +12,7 @@ import (
 
 const wantToTrySelectSQL = `
 	SELECT w.id, w.note, w.created_at, w.done_at,
-	       p.id, p.name, p.avatar_color,
-	       r.id, r.name, r.address, r.city, r.latitude, r.longitude, r.phone, r.website,
-	       r.google_place_id, r.google_rating, r.google_price_level, r.category,
-	       r.is_chain, r.closed_at, r.created_at, r.updated_at
+	       p.id, p.name, p.avatar_color, ` + restaurantColumns + `
 	FROM want_to_try w
 	JOIN restaurants r ON r.id = w.restaurant_id
 	LEFT JOIN persons p ON p.id = w.suggested_by_person_id`
@@ -132,32 +129,12 @@ func scanWantToTryItem(row pgx.Row) (model.WantToTryItem, error) {
 	var item model.WantToTryItem
 	var personID *uuid.UUID
 	var personName, personAvatarColor *string
-	err := row.Scan(
-		&item.ID,
-		&item.Note,
-		&item.CreatedAt,
-		&item.DoneAt,
-		&personID,
-		&personName,
-		&personAvatarColor,
-		&item.Restaurant.ID,
-		&item.Restaurant.Name,
-		&item.Restaurant.Address,
-		&item.Restaurant.City,
-		&item.Restaurant.Latitude,
-		&item.Restaurant.Longitude,
-		&item.Restaurant.Phone,
-		&item.Restaurant.Website,
-		&item.Restaurant.GooglePlaceID,
-		&item.Restaurant.GoogleRating,
-		&item.Restaurant.GooglePriceLevel,
-		&item.Restaurant.Category,
-		&item.Restaurant.IsChain,
-		&item.Restaurant.ClosedAt,
-		&item.Restaurant.CreatedAt,
-		&item.Restaurant.UpdatedAt,
-	)
-	if err != nil {
+	dest := []any{
+		&item.ID, &item.Note, &item.CreatedAt, &item.DoneAt,
+		&personID, &personName, &personAvatarColor,
+	}
+	dest = append(dest, restaurantDest(&item.Restaurant)...)
+	if err := row.Scan(dest...); err != nil {
 		return model.WantToTryItem{}, fmt.Errorf("scan want to try: %w", err)
 	}
 	if personID != nil {

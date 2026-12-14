@@ -156,17 +156,7 @@ func (s *Store) tasteProfiles(ctx context.Context) ([]model.PersonTasteStat, err
 	if err != nil {
 		return nil, fmt.Errorf("taste profiles: %w", err)
 	}
-	defer rows.Close()
-
-	var profiles []model.PersonTasteStat
-	for rows.Next() {
-		var profile model.PersonTasteStat
-		if err := rows.Scan(&profile.Person, &profile.Category, &profile.AverageRating, &profile.RatingCount); err != nil {
-			return nil, fmt.Errorf("scan taste profile: %w", err)
-		}
-		profiles = append(profiles, profile)
-	}
-	return profiles, rows.Err()
+	return collectByPosition[model.PersonTasteStat](rows, "scan taste profile")
 }
 
 func (s *Store) topRestaurants(ctx context.Context) ([]model.RestaurantRatingStat, error) {
@@ -182,17 +172,7 @@ func (s *Store) topRestaurants(ctx context.Context) ([]model.RestaurantRatingSta
 	if err != nil {
 		return nil, fmt.Errorf("top restaurants: %w", err)
 	}
-	defer rows.Close()
-
-	var restaurants []model.RestaurantRatingStat
-	for rows.Next() {
-		var restaurant model.RestaurantRatingStat
-		if err := rows.Scan(&restaurant.Name, &restaurant.AverageRating, &restaurant.RatingCount, &restaurant.VisitCount); err != nil {
-			return nil, fmt.Errorf("scan top restaurant: %w", err)
-		}
-		restaurants = append(restaurants, restaurant)
-	}
-	return restaurants, rows.Err()
+	return collectByPosition[model.RestaurantRatingStat](rows, "scan top restaurant")
 }
 
 func (s *Store) topRestaurantsByCuisine(ctx context.Context) ([]model.CuisineRestaurantStat, error) {
@@ -229,15 +209,5 @@ func (s *Store) topRestaurantsByCuisine(ctx context.Context) ([]model.CuisineRes
 	if err != nil {
 		return nil, fmt.Errorf("top restaurants by cuisine: %w", err)
 	}
-	defer rows.Close()
-
-	var restaurants []model.CuisineRestaurantStat
-	for rows.Next() {
-		var restaurant model.CuisineRestaurantStat
-		if err := rows.Scan(&restaurant.Cuisine, &restaurant.Name, &restaurant.AverageRating, &restaurant.RatingCount, &restaurant.VisitCount); err != nil {
-			return nil, fmt.Errorf("scan top restaurant by cuisine: %w", err)
-		}
-		restaurants = append(restaurants, restaurant)
-	}
-	return restaurants, rows.Err()
+	return collectByPosition[model.CuisineRestaurantStat](rows, "scan top restaurant by cuisine")
 }
