@@ -45,22 +45,23 @@ func TestPhotoVariantsServeExactBytesAndCacheSemantics(t *testing.T) {
 	visit := createVisit(t, store, model.VisitInput{RestaurantName: "Variant diner", Photos: []model.VisitPhotoInput{{DataURI: raw}}})
 	photoID := visit.Photos[0].ID
 	legacy := legacyPhotoStore{DinerStore: store, photo: model.VisitPhoto{ID: photoID, DataURI: raw}}
+	originalETag := fmt.Sprintf(`"photo--%x"`, sha256.Sum256(original))
+	thumbnailETag := fmt.Sprintf(`"photo-%s-%x"`, model.PhotoThumbnailVersion, sha256.Sum256(thumbnail))
 	for name, backend := range map[string]repository.DinerStore{"binary": store, "old writer": legacy} {
 		t.Run(name, func(t *testing.T) {
 			router, _ := newAuthenticatedTestRouter(t, backend)
-			for _, variant := range []string{"", model.PhotoThumbnailVersion} {
-				t.Run("variant="+variant, func(t *testing.T) {
-					url := "/photos/" + photoID.String()
-					want := original
-					if variant != "" {
-						url += "?variant=" + variant
-						want = thumbnail
-					}
-					etag := fmt.Sprintf(`"photo-%s-%x"`, variant, sha256.Sum256(want))
-					other := fmt.Sprintf(`"photo-%s-%x"`, model.PhotoThumbnailVersion, sha256.Sum256(thumbnail))
-					if variant != "" {
-						other = fmt.Sprintf(`"photo--%x"`, sha256.Sum256(original))
-					}
+			for _, variant := range []struct {
+				name, query string
+				want        []byte
+				etag, other string
+			}{
+				{"bare", "", original, originalETag, thumbnailETag},
+				{"empty variant", "?variant=", original, originalETag, thumbnailETag},
+				{"thumbnail", "?variant=" + model.PhotoThumbnailVersion, thumbnail, thumbnailETag, originalETag},
+			} {
+				t.Run(variant.name, func(t *testing.T) {
+					url := "/photos/" + photoID.String() + variant.query
+					want, etag, other := variant.want, variant.etag, variant.other
 					for _, tc := range []struct {
 						name, method string
 						headers      map[string]string
