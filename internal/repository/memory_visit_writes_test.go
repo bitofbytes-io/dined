@@ -10,7 +10,18 @@ func TestMemoryStoreCreateVisitFillsMissingRestaurantAddress(t *testing.T) {
 
 	input.RestaurantID = &chosen.ID
 	input.Address = " 1 Test Way "
-	filled := createPlaceTestRestaurant(t, store, input)
+	visitID, err := store.CreateVisit(t.Context(), input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	visit, err := store.Visit(t.Context(), *visitID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if visit == nil {
+		t.Fatalf("visit %s not found", *visitID)
+	}
+	filled := visit.Restaurant
 	if filled.ID != chosen.ID || valueOrEmpty(filled.Address) != "1 Test Way" {
 		t.Fatalf("chosen restaurant should gain the trimmed address: %#v", filled)
 	}
