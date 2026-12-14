@@ -101,6 +101,14 @@ func assertRestaurantGoogleMetadata(t *testing.T, restaurant model.Restaurant, r
 	}
 }
 
+func TestMemoryStoreRestaurantSearchMatchesDetailsAndTags(t *testing.T) {
+	assertRestaurantSearchMatchesDetailsAndTags(t, emptyMemoryStore())
+}
+
+func TestMemoryStoreLinkRestaurantGooglePlace(t *testing.T) {
+	assertLinkRestaurantGooglePlace(t, emptyMemoryStore())
+}
+
 func TestMemoryStoreRejectsPlaceIDOwnedByAnotherRestaurant(t *testing.T) {
 	assertChosenRestaurantPlaceOwnedElsewhereRejected(t, emptyMemoryStore())
 }

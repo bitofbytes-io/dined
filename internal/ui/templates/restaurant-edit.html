@@ -26,6 +26,18 @@
       <div class="section-actions"><label class="inline-check"><input type="checkbox" name="is_chain" value="true" {{if .IsChain}}checked{{end}}> Mark as chain</label><label class="inline-check"><input type="checkbox" name="closed" value="true" {{if .ClosedAt}}checked{{end}}> Permanently closed{{with .ClosedAt}} since {{calendarDate .}}{{end}}</label>{{if .GooglePlaceID}}<button class="secondary-button" type="submit" form="restaurant-google-refresh-form">Refresh Google Info</button>{{end}}<button class="primary-button">Save Restaurant</button></div>
     </div>
   </form>
+  {{if not .HasGooglePlace}}
+  <section class="wide-ticket place-finder" id="link-google-place">
+    <h2>Link to Google place</h2>
+    <p class="place-finder-help">Link this restaurant to its Google place to fill in the address, phone, website and rating. Google's values replace the ones saved here.</p>
+    {{if $.PlacesConfigured}}
+    <form class="place-finder-form" method="get" action="/restaurants/{{.ID}}/edit#link-google-place" hx-boost="false">{{with $.ReturnVisitID}}<input type="hidden" name="return_visit_id" value="{{.}}">{{end}}<input name="place_q" type="search" value="{{$.PlaceQuery}}" placeholder="Restaurant name" aria-label="Restaurant name to find on Google"><input name="place_near" type="search" value="{{$.PlaceNear}}" placeholder="Near: city or neighborhood" aria-label="City, neighborhood or address to search near"><button class="secondary-button">Search Google</button></form>
+    <form class="place-finder-form" method="get" action="/restaurants/{{.ID}}/edit#link-google-place" hx-boost="false">{{with $.ReturnVisitID}}<input type="hidden" name="return_visit_id" value="{{.}}">{{end}}<input name="maps_url" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" value="{{$.MapsLink}}" placeholder="Or paste a Google Maps link" aria-label="Google Maps link"><button class="secondary-button">Find link</button></form>
+    {{if $.PlaceStatus}}<p class="empty" role="status">{{$.PlaceStatus}}</p>{{end}}
+    {{if $.Places}}<div class="restaurant-list places-list">{{range $.Places}}<article class="restaurant-row place-row"><div><strong>{{.DisplayName.Text}}</strong></div><span>{{.Address}}</span><span>{{if price .PriceLevel}}{{dollars (price .PriceLevel)}}{{else}}Price not listed{{end}}</span><form id="link-place-{{.ID}}" method="post" action="/restaurants/{{$.Restaurant.ID}}/google-link" hx-boost="false" hidden><input type="hidden" name="google_place_id" value="{{.ID}}">{{with $.ReturnVisitID}}<input type="hidden" name="return_visit_id" value="{{.}}">{{end}}</form><button class="small-cta" type="submit" form="link-place-{{.ID}}" aria-label="Link to {{.DisplayName.Text}}">Link</button></article>{{end}}</div>{{end}}
+    {{else}}<p class="empty">Google Places is not configured for this environment, so Google places cannot be searched.</p>{{end}}
+  </section>
+  {{end}}
   {{end}}
 </main>
 {{template "bottom" .}}

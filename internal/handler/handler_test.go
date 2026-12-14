@@ -436,14 +436,18 @@ type fakeGooglePlacesClient struct {
 	linkPlace        *places.Place
 	linkErr          error
 	linkRequests     []string
+	textPlaces       []places.Place
+	textErr          error
+	textQueries      []string
 }
 
 func (f *fakeGooglePlacesClient) Configured() bool {
 	return f.configured
 }
 
-func (f *fakeGooglePlacesClient) TextSearch(context.Context, string) ([]places.Place, error) {
-	return nil, nil
+func (f *fakeGooglePlacesClient) TextSearch(_ context.Context, query string) ([]places.Place, error) {
+	f.textQueries = append(f.textQueries, query)
+	return f.textPlaces, f.textErr
 }
 
 func (f *fakeGooglePlacesClient) TextSearchNear(context.Context, string, float64, float64) ([]places.Place, error) {

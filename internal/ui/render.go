@@ -54,13 +54,19 @@ type PageData struct {
 	ReviewYears []int
 	// YearReview is the year in review page; YearPrev and YearNext are
 	// the neighboring years, or 0 at either end.
-	YearReview              *model.YearInReview
-	YearPrev                int
-	YearNext                int
-	Places                  []places.Place
-	DinedPlaces             map[string]*RestaurantResult // visit history of Places we have dined at, by place ID
-	Query                   string
-	LocationQuery           string
+	YearReview    *model.YearInReview
+	YearPrev      int
+	YearNext      int
+	Places        []places.Place
+	DinedPlaces   map[string]*RestaurantResult // visit history of Places we have dined at, by place ID
+	Query         string
+	LocationQuery string
+	// Find on Google (Log page and restaurant edit page): the typed query and
+	// area, whether Places is configured, and the line to show instead of results.
+	PlaceQuery              string
+	PlaceNear               string
+	PlacesConfigured        bool
+	PlaceStatus             string
 	LocationStatus          string
 	HasLocation             bool
 	OriginLatitude          float64
@@ -294,6 +300,8 @@ func funcs() template.FuncMap {
 		"pickerField": func(people []model.Person, selected string) PickerField {
 			return PickerField{People: people, Selected: selected}
 		},
+		"logPlaceLink":       LogPlaceURL,
+		"logUsePlacePath":    LogUsePlacePath,
 		"placeCategory":      places.Category,
 		"placeCity":          places.City,
 		"prefillRatingValue": prefillRatingValue,

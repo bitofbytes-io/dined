@@ -83,6 +83,8 @@ function handleSubmit(event) {
     return;
   }
   syncRestaurantSelection(form);
+  // A Find on Google lookup posts the dine as it stands, finished or not.
+  if (event.submitter && event.submitter.hasAttribute("data-log-lookup")) return;
   if (!updateLogValidation(form)) {
     event.preventDefault();
     if (typeof form.reportValidity === "function") {

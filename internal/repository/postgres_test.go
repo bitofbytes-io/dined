@@ -200,3 +200,11 @@ func TestPostgresEditVisitIgnoresPlaceID(t *testing.T) {
 func TestPostgresIgnoresPlaceDetailsWithoutPlaceID(t *testing.T) {
 	assertChosenRestaurantIgnoresDetailsWithoutPlaceID(t, postgresStore(t))
 }
+
+func TestPostgresRestaurantSearchMatchesDetailsAndTags(t *testing.T) {
+	assertRestaurantSearchMatchesDetailsAndTags(t, postgresStore(t))
+}
+
+func TestPostgresLinkRestaurantGooglePlace(t *testing.T) {
+	assertLinkRestaurantGooglePlace(t, postgresStore(t))
+}

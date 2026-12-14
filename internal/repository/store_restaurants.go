@@ -11,17 +11,37 @@ import (
 	"github.com/bitofbytes-io/dined/internal/model"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
+const googlePlaceIDIndex = "idx_restaurants_google_place_id"
+
+// Restaurants lists up to 50 saved restaurants by name. A non-empty q keeps the
+// ones whose name, address, city, category or a tag on any of their visits
+// contains it, ignoring case. The text is matched literally, so % and _ are
+// not wildcards.
 func (s *Store) Restaurants(ctx context.Context, q string) ([]model.Restaurant, error) {
 	query := `
 		SELECT id, name, address, city, latitude, longitude, phone, website, google_place_id,
 		       google_rating, google_price_level, category, is_chain, closed_at, created_at, updated_at
 		FROM restaurants
-		WHERE $1 = '' OR name ILIKE '%' || $1 || '%' OR coalesce(address, '') ILIKE '%' || $1 || '%'
+		WHERE $2 = ''
+		   OR name ILIKE '%' || $1 || '%' ESCAPE E'\\'
+		   OR coalesce(address, '') ILIKE '%' || $1 || '%' ESCAPE E'\\'
+		   OR coalesce(city, '') ILIKE '%' || $1 || '%' ESCAPE E'\\'
+		   OR coalesce(category, '') ILIKE '%' || $1 || '%' ESCAPE E'\\'
+		   OR EXISTS (
+		     SELECT 1
+		     FROM dining_visits v
+		     JOIN visit_tags vt ON vt.visit_id = v.id
+		     JOIN tags t ON t.id = vt.tag_id
+		     WHERE v.restaurant_id = restaurants.id
+		       AND t.name ILIKE '%' || $1 || '%' ESCAPE E'\\'
+		   )
 		ORDER BY name
 		LIMIT 50`
-	rows, err := s.pool.Query(ctx, query, strings.TrimSpace(q))
+	q = strings.TrimSpace(q)
+	rows, err := s.pool.Query(ctx, query, likeLiteral(q), q)
 	if err != nil {
 		return nil, fmt.Errorf("list restaurants: %w", err)
 	}
@@ -123,6 +143,82 @@ func (s *Store) UpdateRestaurantGoogleMetadata(ctx context.Context, id uuid.UUID
 		return fmt.Errorf("update restaurant google metadata: %w", err)
 	}
 	return nil
+}
+
+func (s *Store) LinkRestaurantGooglePlace(ctx context.Context, id uuid.UUID, link model.GooglePlaceLink) error {
+	placeID := strings.TrimSpace(link.PlaceID)
+	if placeID == "" {
+		return errors.New("link restaurant google place: empty place id")
+	}
+	latitude, longitude, phone, website, googleRating, googlePriceLevel := googleMetadataValues(link.Metadata)
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var name string
+		var currentPlaceID *string
+		// Lock the row so a concurrent link or visit is seen here.
+		err := tx.QueryRow(ctx, `SELECT name, google_place_id FROM restaurants WHERE id = $1 FOR UPDATE`, id).Scan(&name, &currentPlaceID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return model.ErrRestaurantNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("find restaurant to link: %w", err)
+		}
+		if currentPlaceID != nil && *currentPlaceID != placeID {
+			return &model.PlaceConflictError{Restaurant: name}
+		}
+		if currentPlaceID == nil {
+			var owner string
+			err := tx.QueryRow(ctx, `SELECT name FROM restaurants WHERE google_place_id = $1 AND id <> $2`, placeID, id).Scan(&owner)
+			if err == nil {
+				return &model.PlaceConflictError{Restaurant: name, Owner: owner}
+			}
+			if !errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("find place id owner: %w", err)
+			}
+		}
+		_, err = tx.Exec(ctx, `
+			UPDATE restaurants
+			SET google_place_id = $2,
+			    name = COALESCE($3, name),
+			    address = COALESCE($4, address),
+			    city = COALESCE($5, city),
+			    latitude = COALESCE($6, latitude),
+			    longitude = COALESCE($7, longitude),
+			    phone = COALESCE($8, phone),
+			    website = COALESCE($9, website),
+			    google_rating = COALESCE($10, google_rating),
+			    google_price_level = COALESCE($11, google_price_level),
+			    category = COALESCE($12, category),
+			    updated_at = NOW()
+			WHERE id = $1`,
+			id, placeID, nullableString(link.Name), nullableString(link.Address), nullableString(link.City),
+			latitude, longitude, phone, website, googleRating, googlePriceLevel, nullableString(link.Metadata.Category))
+		return err
+	})
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == googlePlaceIDIndex {
+		// Another restaurant took the place between the owner check and the update.
+		return s.placeOwnedConflict(ctx, id, placeID)
+	}
+	if err != nil {
+		var conflict *model.PlaceConflictError
+		if errors.As(err, &conflict) || errors.Is(err, model.ErrRestaurantNotFound) {
+			return err
+		}
+		return fmt.Errorf("link restaurant google place: %w", err)
+	}
+	return nil
+}
+
+// placeOwnedConflict names the restaurant that owns placeID, after a unique violation on it.
+func (s *Store) placeOwnedConflict(ctx context.Context, id uuid.UUID, placeID string) error {
+	var name, owner string
+	if err := s.pool.QueryRow(ctx, `SELECT name FROM restaurants WHERE id = $1`, id).Scan(&name); err != nil {
+		return fmt.Errorf("find restaurant to link: %w", err)
+	}
+	if err := s.pool.QueryRow(ctx, `SELECT name FROM restaurants WHERE google_place_id = $1 AND id <> $2`, placeID, id).Scan(&owner); err != nil {
+		return fmt.Errorf("find place id owner: %w", err)
+	}
+	return &model.PlaceConflictError{Restaurant: name, Owner: owner}
 }
 
 func (s *Store) DeleteRestaurantIfUnvisited(ctx context.Context, id uuid.UUID) (bool, error) {
@@ -229,4 +325,9 @@ func googleMetadataValues(metadata model.GoogleRestaurantMetadata) (*float64, *f
 		nullableString(metadata.Website),
 		metadata.GoogleRating,
 		metadata.GooglePriceLevel
+}
+
+// likeLiteral escapes the LIKE metacharacters in s so ILIKE matches it as plain text.
+func likeLiteral(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }

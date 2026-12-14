@@ -18,12 +18,42 @@ func (m *MemoryStore) Restaurants(_ context.Context, q string) ([]model.Restaura
 	q = strings.ToLower(strings.TrimSpace(q))
 	var restaurants []model.Restaurant
 	for _, restaurant := range m.restaurants {
-		if q == "" || strings.Contains(strings.ToLower(restaurant.Name), q) || (restaurant.Address != nil && strings.Contains(strings.ToLower(*restaurant.Address), q)) {
+		if q == "" || m.restaurantMatches(restaurant, q) {
 			restaurants = append(restaurants, restaurant)
 		}
 	}
 	sort.Slice(restaurants, func(i, j int) bool { return restaurants[i].Name < restaurants[j].Name })
+	if len(restaurants) > restaurantSearchLimit {
+		restaurants = restaurants[:restaurantSearchLimit]
+	}
 	return restaurants, nil
+}
+
+// restaurantSearchLimit caps Restaurants, like the Postgres LIMIT.
+const restaurantSearchLimit = 50
+
+// restaurantMatches reports whether the restaurant's name, address, city,
+// category or a tag on any of its visits contains q, which is lowercase. Callers hold m.mu.
+func (m *MemoryStore) restaurantMatches(restaurant model.Restaurant, q string) bool {
+	if strings.Contains(strings.ToLower(restaurant.Name), q) {
+		return true
+	}
+	for _, field := range []*string{restaurant.Address, restaurant.City, restaurant.Category} {
+		if field != nil && strings.Contains(strings.ToLower(*field), q) {
+			return true
+		}
+	}
+	for _, visit := range m.visits {
+		if visit.Restaurant.ID != restaurant.ID {
+			continue
+		}
+		for _, tag := range visit.Tags {
+			if strings.Contains(strings.ToLower(tag.Name), q) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (m *MemoryStore) Restaurant(_ context.Context, id uuid.UUID) (*model.Restaurant, error) {
@@ -134,6 +164,47 @@ func (m *MemoryStore) UpdateRestaurantGoogleMetadata(_ context.Context, id uuid.
 			return nil
 		}
 	}
+	return nil
+}
+
+func (m *MemoryStore) LinkRestaurantGooglePlace(_ context.Context, id uuid.UUID, link model.GooglePlaceLink) error {
+	placeID := strings.TrimSpace(link.PlaceID)
+	if placeID == "" {
+		return errors.New("link restaurant google place: empty place id")
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	index := -1
+	for i := range m.restaurants {
+		if m.restaurants[i].ID == id {
+			index = i
+		}
+	}
+	if index < 0 {
+		return model.ErrRestaurantNotFound
+	}
+	restaurant := &m.restaurants[index]
+	if restaurant.GooglePlaceID != nil && *restaurant.GooglePlaceID != placeID {
+		return &model.PlaceConflictError{Restaurant: restaurant.Name}
+	}
+	for _, other := range m.restaurants {
+		if other.ID != id && other.GooglePlaceID != nil && *other.GooglePlaceID == placeID {
+			return &model.PlaceConflictError{Restaurant: restaurant.Name, Owner: other.Name}
+		}
+	}
+	restaurant.GooglePlaceID = strPtr(placeID)
+	if name := strings.TrimSpace(link.Name); name != "" {
+		restaurant.Name = name
+	}
+	if address := strings.TrimSpace(link.Address); address != "" {
+		restaurant.Address = strPtr(address)
+	}
+	if city := strings.TrimSpace(link.City); city != "" {
+		restaurant.City = strPtr(city)
+	}
+	m.applyGoogleMetadata(index, link.Metadata, true)
+	restaurant.UpdatedAt = time.Now()
+	m.syncRestaurant(*restaurant)
 	return nil
 }
 

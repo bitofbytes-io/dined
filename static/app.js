@@ -3,6 +3,7 @@
 // working across hx-boost page swaps (a module runs once per document).
 import "./js/restaurant-selection.js";
 import "./js/log-validation.js";
+import "./js/log-lookup.js";
 import "./js/photos.js";
 import "./js/photo-preview.js";
 import "./js/trophy-map.js";

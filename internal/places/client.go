@@ -87,13 +87,12 @@ func textSearchNearBody(query string, lat, lng float64) map[string]any {
 
 func textSearchBody(query string) map[string]any {
 	return map[string]any{
-		"textQuery":        query,
-		"includedType":     "restaurant",
-		"maxResultCount":   10,
-		"rankPreference":   "RELEVANCE",
-		"languageCode":     "en",
-		"regionCode":       "US",
-		"strictTypeFilter": false,
+		"textQuery":      query,
+		"includedType":   "restaurant",
+		"maxResultCount": 10,
+		"rankPreference": "RELEVANCE",
+		"languageCode":   "en",
+		"regionCode":     "US",
 	}
 }
 
