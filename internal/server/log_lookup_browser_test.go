@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
@@ -11,14 +12,19 @@ import (
 	"github.com/bitofbytes-io/dined/internal/model"
 	"github.com/bitofbytes-io/dined/internal/places"
 	"github.com/bitofbytes-io/dined/internal/repository"
+	"github.com/bitofbytes-io/dined/internal/ui"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
 )
 
-// logLookupBrowser opens /log in a signed-in headless Chrome against a memory
-// store with Google Places configured. The key is never used: the lookups in
-// these tests are rejected before Google is called.
 func logLookupBrowser(t *testing.T) (context.Context, *repository.MemoryStore, []model.Person) {
+	t.Helper()
+	return logLookupBrowserWithResult(t, nil)
+}
+
+// logLookupBrowserWithResult opens the log form in a signed-in headless Chrome.
+// A result fixture uses the real log template and submits to the real lookup route.
+func logLookupBrowserWithResult(t *testing.T, result *places.Place) (context.Context, *repository.MemoryStore, []model.Person) {
 	t.Helper()
 	chromePath := chromeExecutableForTest()
 	if chromePath == "" {
@@ -32,6 +38,25 @@ func logLookupBrowser(t *testing.T) (context.Context, *repository.MemoryStore, [
 		t.Fatal(err)
 	}
 	router, token := newAuthenticatedTestRouterWithPlaces(t, store, places.NewClient("test-key"))
+	logPath := "/log"
+	if result != nil {
+		logPath = "/log-result-fixture"
+		mux := http.NewServeMux()
+		mux.Handle("/", router)
+		mux.HandleFunc("GET "+logPath, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			if err := ui.Render(w, "log", ui.PageData{
+				Authenticated:    true,
+				People:           people,
+				PlacesConfigured: true,
+				PlaceQuery:       "ramen",
+				Places:           []places.Place{*result},
+			}); err != nil {
+				t.Error(err)
+			}
+		})
+		router = mux
+	}
 	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)
 
@@ -54,7 +79,7 @@ func logLookupBrowser(t *testing.T) (context.Context, *repository.MemoryStore, [
 		enableNetwork(),
 		chromedp.Navigate(server.URL+"/health"),
 		setSessionCookie(server.URL, token),
-		chromedp.Navigate(server.URL+"/log"),
+		chromedp.Navigate(server.URL+logPath),
 		chromedp.WaitVisible(css(`[data-log-form]`)),
 	); err != nil {
 		t.Fatal(err)
@@ -161,5 +186,60 @@ func TestLogLookupButtonsDoNotSaveTheDraft(t *testing.T) {
 	}
 	if len(visits) != len(seeded) {
 		t.Fatalf("a lookup saved the dine: %d visits, want %d", len(visits), len(seeded))
+	}
+}
+
+func TestLogComposingEnterDoesNotStartLookup(t *testing.T) {
+	browserCtx, _, _ := logLookupBrowser(t)
+	var composingEnterIgnored bool
+	if err := chromedp.Do(browserCtx, evalInto(`(() => {
+		const field = document.querySelector('input[name="place_q"]');
+		const button = document.querySelector('button[name="lookup"][value="search"]');
+		let clicked = false;
+		button.addEventListener("click", event => {
+			event.preventDefault();
+			clicked = true;
+		});
+		const event = new KeyboardEvent("keydown", {
+			key: "Enter", isComposing: true, bubbles: true, cancelable: true,
+		});
+		return field.dispatchEvent(event) && !clicked;
+	})()`, &composingEnterIgnored)); err != nil {
+		t.Fatal(err)
+	}
+	if !composingEnterIgnored {
+		t.Fatal("composing Enter was canceled or clicked Search Google")
+	}
+}
+
+func TestLogUseThisPlaceKeepsTheDraft(t *testing.T) {
+	place := places.Place{
+		ID:          "ramen-1",
+		DisplayName: places.Name{Text: "Bull City Ramen"},
+		Address:     "12 Bull St, Durham, NC",
+	}
+	browserCtx, _, people := logLookupBrowserWithResult(t, &place)
+	rating := "rating_" + people[0].ID.String()
+	var fields map[string]string
+	if err := chromedp.Do(browserCtx,
+		chromedp.SetValue(css(`input[name="restaurant_name"]`), "Typed Name"),
+		chromedp.SetValue(css(`textarea[name="notes"]`), "Keep me"),
+		chromedp.SetValue(css(`input[name="`+rating+`"]`), "8.5"),
+		chromedp.Click(css(`#find-on-google .place-row button`)),
+		chromedp.WaitVisible(css(`#log-form .place-source`)),
+		evalInto(`Object.fromEntries(new FormData(document.getElementById("log-form")))`, &fields),
+	); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{
+		"restaurant_name": place.DisplayName.Text,
+		"address":         place.Address,
+		"google_place_id": place.ID,
+		"notes":           "Keep me",
+		rating:            "8.5",
+	} {
+		if got := fields[name]; got != want {
+			t.Errorf("log form %s = %q, want %q", name, got, want)
+		}
 	}
 }
