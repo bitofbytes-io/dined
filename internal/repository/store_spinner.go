@@ -38,10 +38,7 @@ func (s *Store) restedFavorites(ctx context.Context, minAverage float64, lastVis
 			FROM dining_visits
 			GROUP BY restaurant_id
 		)
-		SELECT r.id, r.name, r.address, r.city, r.latitude, r.longitude, r.phone, r.website,
-		       r.google_place_id, r.google_rating, r.google_price_level, r.category,
-		       r.is_chain, r.closed_at, r.created_at, r.updated_at,
-		       f.average_rating, l.last_visited_at
+		SELECT `+restaurantColumns+`, f.average_rating, l.last_visited_at
 		FROM favorites f
 		JOIN restaurants r ON r.id = f.restaurant_id
 		JOIN last_visits l ON l.restaurant_id = r.id
@@ -56,27 +53,8 @@ func (s *Store) restedFavorites(ctx context.Context, minAverage float64, lastVis
 	var favorites []model.RestedFavorite
 	for rows.Next() {
 		var favorite model.RestedFavorite
-		restaurant := &favorite.Restaurant
-		if err := rows.Scan(
-			&restaurant.ID,
-			&restaurant.Name,
-			&restaurant.Address,
-			&restaurant.City,
-			&restaurant.Latitude,
-			&restaurant.Longitude,
-			&restaurant.Phone,
-			&restaurant.Website,
-			&restaurant.GooglePlaceID,
-			&restaurant.GoogleRating,
-			&restaurant.GooglePriceLevel,
-			&restaurant.Category,
-			&restaurant.IsChain,
-			&restaurant.ClosedAt,
-			&restaurant.CreatedAt,
-			&restaurant.UpdatedAt,
-			&favorite.AverageRating,
-			&favorite.LastVisitedAt,
-		); err != nil {
+		dest := append(restaurantDest(&favorite.Restaurant), &favorite.AverageRating, &favorite.LastVisitedAt)
+		if err := rows.Scan(dest...); err != nil {
 			return nil, fmt.Errorf("scan rested favorite: %w", err)
 		}
 		favorites = append(favorites, favorite)

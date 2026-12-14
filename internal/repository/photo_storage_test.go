@@ -54,8 +54,7 @@ func TestPostgresPhotoBackfillPreservesOldWriterRows(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		photos, err := scanVisitPhotos(rows)
-		rows.Close()
+		photos, err := pgx.CollectRows(rows, pgx.RowToStructByNameLax[model.VisitPhoto])
 		if err != nil {
 			t.Fatal(err)
 		}

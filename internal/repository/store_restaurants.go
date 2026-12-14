@@ -22,9 +22,8 @@ const googlePlaceIDIndex = "idx_restaurants_google_place_id"
 // not wildcards.
 func (s *Store) Restaurants(ctx context.Context, q string) ([]model.Restaurant, error) {
 	query := `
-		SELECT id, name, address, city, latitude, longitude, phone, website, google_place_id,
-		       google_rating, google_price_level, category, is_chain, closed_at, created_at, updated_at
-		FROM restaurants
+		SELECT ` + restaurantColumns + `
+		FROM restaurants r
 		WHERE $2 = ''
 		   OR name ILIKE '%' || $1 || '%' ESCAPE E'\\'
 		   OR coalesce(address, '') ILIKE '%' || $1 || '%' ESCAPE E'\\'
@@ -35,7 +34,7 @@ func (s *Store) Restaurants(ctx context.Context, q string) ([]model.Restaurant, 
 		     FROM dining_visits v
 		     JOIN visit_tags vt ON vt.visit_id = v.id
 		     JOIN tags t ON t.id = vt.tag_id
-		     WHERE v.restaurant_id = restaurants.id
+		     WHERE v.restaurant_id = r.id
 		       AND t.name ILIKE '%' || $1 || '%' ESCAPE E'\\'
 		   )
 		ORDER BY name
@@ -60,9 +59,8 @@ func (s *Store) Restaurants(ctx context.Context, q string) ([]model.Restaurant, 
 
 func (s *Store) Restaurant(ctx context.Context, id uuid.UUID) (*model.Restaurant, error) {
 	row := s.pool.QueryRow(ctx, `
-		SELECT id, name, address, city, latitude, longitude, phone, website, google_place_id,
-		       google_rating, google_price_level, category, is_chain, closed_at, created_at, updated_at
-		FROM restaurants
+		SELECT `+restaurantColumns+`
+		FROM restaurants r
 		WHERE id = $1`, id)
 	restaurant, err := scanRestaurant(row)
 	if err != nil {
@@ -82,9 +80,8 @@ func (s *Store) RestaurantsByPlaceIDs(ctx context.Context, placeIDs []string) (m
 		return restaurants, nil
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, name, address, city, latitude, longitude, phone, website, google_place_id,
-		       google_rating, google_price_level, category, is_chain, closed_at, created_at, updated_at
-		FROM restaurants
+		SELECT `+restaurantColumns+`
+		FROM restaurants r
 		WHERE google_place_id = ANY($1)`, placeIDs)
 	if err != nil {
 		return nil, fmt.Errorf("restaurants by place ID: %w", err)
@@ -112,17 +109,7 @@ func (s *Store) VisitedRestaurantMapPoints(ctx context.Context) ([]model.Restaur
 	if err != nil {
 		return nil, fmt.Errorf("visited restaurant map points: %w", err)
 	}
-	defer rows.Close()
-
-	var points []model.RestaurantMapPoint
-	for rows.Next() {
-		var point model.RestaurantMapPoint
-		if err := rows.Scan(&point.RestaurantID, &point.Name, &point.Latitude, &point.Longitude, &point.VisitCount, &point.LatestVisitedAt); err != nil {
-			return nil, fmt.Errorf("scan visited restaurant map point: %w", err)
-		}
-		points = append(points, point)
-	}
-	return points, rows.Err()
+	return collectByPosition[model.RestaurantMapPoint](rows, "scan visited restaurant map point")
 }
 
 func (s *Store) UpdateRestaurantGoogleMetadata(ctx context.Context, id uuid.UUID, metadata model.GoogleRestaurantMetadata) error {
@@ -288,30 +275,22 @@ func closingDate(now time.Time) time.Time {
 	return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
 }
 
-type restaurantScanner interface {
-	Scan(dest ...any) error
+const restaurantColumns = `r.id, r.name, r.address, r.city, r.latitude, r.longitude, r.phone, r.website,
+	r.google_place_id, r.google_rating, r.google_price_level, r.category,
+	r.is_chain, r.closed_at, r.created_at, r.updated_at`
+
+// restaurantDest matches restaurantColumns in order, including in joined queries.
+func restaurantDest(r *model.Restaurant) []any {
+	return []any{
+		&r.ID, &r.Name, &r.Address, &r.City, &r.Latitude, &r.Longitude, &r.Phone, &r.Website,
+		&r.GooglePlaceID, &r.GoogleRating, &r.GooglePriceLevel, &r.Category,
+		&r.IsChain, &r.ClosedAt, &r.CreatedAt, &r.UpdatedAt,
+	}
 }
 
-func scanRestaurant(row restaurantScanner) (model.Restaurant, error) {
+func scanRestaurant(row pgx.Row) (model.Restaurant, error) {
 	var restaurant model.Restaurant
-	err := row.Scan(
-		&restaurant.ID,
-		&restaurant.Name,
-		&restaurant.Address,
-		&restaurant.City,
-		&restaurant.Latitude,
-		&restaurant.Longitude,
-		&restaurant.Phone,
-		&restaurant.Website,
-		&restaurant.GooglePlaceID,
-		&restaurant.GoogleRating,
-		&restaurant.GooglePriceLevel,
-		&restaurant.Category,
-		&restaurant.IsChain,
-		&restaurant.ClosedAt,
-		&restaurant.CreatedAt,
-		&restaurant.UpdatedAt,
-	)
+	err := row.Scan(restaurantDest(&restaurant)...)
 	if err != nil {
 		return model.Restaurant{}, fmt.Errorf("scan restaurant: %w", err)
 	}
