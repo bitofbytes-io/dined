@@ -12,13 +12,16 @@ func assertRestaurantsByPlaceIDs(t *testing.T, store DinerStore) {
 	t.Helper()
 	ctx := context.Background()
 	first := placeTestInput(t, store, "Linked Diner")
+	first.Address = "5 Elm Street"
 	first.GooglePlaceID = "place-linked"
 	linked := createPlaceTestRestaurant(t, store, first)
 	if _, err := store.CreateVisit(ctx, first); err != nil {
 		t.Fatalf("second visit: %v", err)
 	}
-	other := placeTestInput(t, store, "Other Grill")
+	// Places sharing a name and address must keep their details separate.
+	other := first
 	other.GooglePlaceID = "place-other"
+	other.GoogleMetadata.Phone = "919-555-0199"
 	otherRestaurant := createPlaceTestRestaurant(t, store, other)
 	createPlaceTestRestaurant(t, store, placeTestInput(t, store, "No Place Cafe"))
 
@@ -29,11 +32,11 @@ func assertRestaurantsByPlaceIDs(t *testing.T, store DinerStore) {
 	if len(found) != 2 {
 		t.Fatalf("found %d restaurants, want 2: %#v", len(found), found)
 	}
-	if got := found["place-linked"]; got.ID != linked.ID || got.Name != "Linked Diner" {
-		t.Fatalf("place-linked = %#v, want %s", got, linked.ID)
+	if got := found["place-linked"]; got.ID != linked.ID || got.Name != "Linked Diner" || got.Phone != nil {
+		t.Fatalf("place-linked = %#v, want %s without a phone", got, linked.ID)
 	}
-	if got := found["place-other"]; got.ID != otherRestaurant.ID {
-		t.Fatalf("place-other = %#v, want %s", got, otherRestaurant.ID)
+	if got := found["place-other"]; got.ID != otherRestaurant.ID || valueOrEmpty(got.Phone) != other.GoogleMetadata.Phone {
+		t.Fatalf("place-other = %#v, want %s with its own phone", got, otherRestaurant.ID)
 	}
 
 	found, err = store.RestaurantsByPlaceIDs(ctx, nil)

@@ -90,7 +90,8 @@ func resolveRestaurant(ctx context.Context, tx pgx.Tx, input model.VisitInput) (
 	var id uuid.UUID
 	name := strings.TrimSpace(input.RestaurantName)
 	address := strings.TrimSpace(input.Address)
-	if placeID := nullableString(input.GooglePlaceID); placeID != nil {
+	placeID := nullableString(input.GooglePlaceID)
+	if placeID != nil {
 		err := tx.QueryRow(ctx, `
 			SELECT id
 			FROM restaurants
@@ -104,13 +105,15 @@ func resolveRestaurant(ctx context.Context, tx pgx.Tx, input model.VisitInput) (
 		}
 	}
 	if address != "" {
+		// Lock the match so another visit cannot link it to a different place before we fill it.
 		err := tx.QueryRow(ctx, `
 			SELECT id
 			FROM restaurants
 			WHERE lower(name) = lower($1)
 			  AND lower(coalesce(address, '')) = lower($2)
+			  AND ($3::text IS NULL OR google_place_id IS NULL OR google_place_id = $3)
 			ORDER BY created_at
-			LIMIT 1`, name, address).Scan(&id)
+			LIMIT 1 FOR UPDATE`, name, address, placeID).Scan(&id)
 		if err == nil {
 			return id, fillRestaurantDetails(ctx, tx, id, input)
 		}
@@ -146,7 +149,7 @@ func resolveRestaurant(ctx context.Context, tx pgx.Tx, input model.VisitInput) (
 		longitude,
 		phone,
 		website,
-		nullableString(input.GooglePlaceID),
+		placeID,
 		googleRating,
 		googlePriceLevel,
 		nullableString(input.Category),
