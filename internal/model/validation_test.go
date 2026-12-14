@@ -1,8 +1,8 @@
 package model
 
 import (
-	"encoding/base64"
 	"math"
+	"slices"
 	"testing"
 	"time"
 
@@ -10,136 +10,63 @@ import (
 	"github.com/google/uuid"
 )
 
-func TestVisitInputValidateRequiresRating(t *testing.T) {
-	err := VisitInput{
-		RestaurantName: "Hank's",
-		VisitedAt:      time.Now(),
-		PriceLevel:     2,
-		Ratings:        map[uuid.UUID]float64{},
-	}.Validate()
-	if err == nil {
-		t.Fatal("expected validation error")
-	}
-}
-
-func TestVisitInputValidateAcceptsZeroRating(t *testing.T) {
-	err := VisitInput{
-		RestaurantName: "Hank's",
-		VisitedAt:      time.Now(),
-		PriceLevel:     2,
-		Ratings:        map[uuid.UUID]float64{uuid.New(): 0},
-	}.Validate()
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestVisitInputValidateAcceptsHalfPoint(t *testing.T) {
-	err := VisitInput{
-		RestaurantName: "Hank's",
-		VisitedAt:      time.Now(),
-		PriceLevel:     2,
-		Ratings:        map[uuid.UUID]float64{uuid.New(): 8.5},
-	}.Validate()
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestVisitInputValidateRejectsFiveDollarPrice(t *testing.T) {
-	err := VisitInput{
-		RestaurantName: "Hank's",
-		VisitedAt:      time.Now(),
-		PriceLevel:     5,
-		Ratings:        map[uuid.UUID]float64{uuid.New(): 8.5},
-	}.Validate()
-	if err == nil {
-		t.Fatal("expected validation error")
-	}
-}
-
-func TestVisitInputValidateAcceptsJPEGPhoto(t *testing.T) {
-	err := VisitInput{
-		RestaurantName: "Hank's",
-		VisitedAt:      time.Now(),
-		PriceLevel:     2,
-		Ratings:        map[uuid.UUID]float64{uuid.New(): 8.5},
-		Photos:         []VisitPhotoInput{{DataURI: testutil.PhotoURI(1)}},
-	}.Validate()
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestVisitInputValidateRejectsInvalidPhotoData(t *testing.T) {
-	err := VisitInput{
-		RestaurantName: "Hank's",
-		VisitedAt:      time.Now(),
-		PriceLevel:     2,
-		Ratings:        map[uuid.UUID]float64{uuid.New(): 8.5},
-		Photos:         []VisitPhotoInput{{DataURI: "data:image/jpeg;base64,%%%"}},
-	}.Validate()
-	if err == nil {
-		t.Fatal("expected validation error")
-	}
-}
-
-func TestVisitInputValidateRejectsWrongPhotoMIME(t *testing.T) {
-	err := VisitInput{
-		RestaurantName: "Hank's",
-		VisitedAt:      time.Now(),
-		PriceLevel:     2,
-		Ratings:        map[uuid.UUID]float64{uuid.New(): 8.5},
-		Photos:         []VisitPhotoInput{{DataURI: "data:image/png;base64," + base64.StdEncoding.EncodeToString([]byte("png"))}},
-	}.Validate()
-	if err == nil {
-		t.Fatal("expected validation error")
-	}
-}
-
-func TestVisitInputValidateRejectsOversizedPhoto(t *testing.T) {
-	err := VisitInput{
-		RestaurantName: "Hank's",
-		VisitedAt:      time.Now(),
-		PriceLevel:     2,
-		Ratings:        map[uuid.UUID]float64{uuid.New(): 8.5},
-		Photos:         []VisitPhotoInput{{DataURI: visitPhotoDataURI(make([]byte, MaxVisitPhotoBytes+1))}},
-	}.Validate()
-	if err == nil {
-		t.Fatal("expected validation error")
-	}
-}
-
-func TestVisitInputValidateRejectsTooManyPhotos(t *testing.T) {
-	err := VisitInput{
-		RestaurantName: "Hank's",
-		VisitedAt:      time.Now(),
-		PriceLevel:     2,
-		Ratings:        map[uuid.UUID]float64{uuid.New(): 8.5},
-		Photos: []VisitPhotoInput{
-			{DataURI: testutil.PhotoURI(1)},
-			{DataURI: testutil.PhotoURI(2)},
-			{DataURI: testutil.PhotoURI(3)},
-			{DataURI: testutil.PhotoURI(4)},
-			{DataURI: testutil.PhotoURI(5)},
-		},
-	}.Validate()
-	if err == nil {
-		t.Fatal("expected five photos to exceed the visit limit")
-	}
-}
-
-func TestVisitInputValidateRejectsDuplicateKeptPhotoIDs(t *testing.T) {
-	id := uuid.New()
-	err := VisitInput{
-		RestaurantID: &id,
-		VisitedAt:    time.Now(),
-		PriceLevel:   2,
-		Ratings:      map[uuid.UUID]float64{uuid.New(): 8.5},
-		KeepPhotoIDs: []uuid.UUID{id, id},
-	}.Validate()
-	if err == nil {
-		t.Fatal("expected validation error")
+func TestVisitInputValidate(t *testing.T) {
+	person, photo := uuid.New(), uuid.New()
+	jpeg := VisitPhotoInput{DataURI: testutil.PhotoURI(1)}
+	for _, tt := range []struct {
+		name     string
+		override func(*VisitInput)
+		wantErr  string
+	}{
+		{"half point", func(in *VisitInput) { in.Ratings[person] = 8.5 }, ""},
+		{"zero rating", func(in *VisitInput) { in.Ratings[person] = 0 }, ""},
+		{"no ratings", func(in *VisitInput) { clear(in.Ratings) }, "at least one rating is required"},
+		{"five dollar price", func(in *VisitInput) { in.PriceLevel = 5 }, "price level must be between 1 and 4"},
+		{"Google metadata", func(in *VisitInput) {
+			in.GoogleMetadata = GoogleRestaurantMetadata{GoogleRating: new(4.5), GooglePriceLevel: new(2)}
+		}, ""},
+		{"NaN Google rating", func(in *VisitInput) {
+			in.GoogleMetadata.GoogleRating = new(math.NaN())
+		}, "rating from Google must be between 0 and 5"},
+		{"high Google rating", func(in *VisitInput) {
+			in.GoogleMetadata.GoogleRating = new(5.5)
+		}, "rating from Google must be between 0 and 5"},
+		{"high Google price", func(in *VisitInput) {
+			in.GoogleMetadata.GooglePriceLevel = new(9)
+		}, "price level from Google must be between 1 and 4"},
+		{"JPEG", func(in *VisitInput) { in.Photos = []VisitPhotoInput{jpeg} }, ""},
+		{"invalid base64", func(in *VisitInput) {
+			in.Photos = []VisitPhotoInput{{DataURI: visitPhotoPrefix + "%%%"}}
+		}, "dine photos must contain valid base64 image data"},
+		{"wrong MIME type", func(in *VisitInput) {
+			in.Photos = []VisitPhotoInput{{DataURI: "data:image/png;base64,cG5n"}}
+		}, "dine photos must be JPEG images"},
+		{"oversized photo", func(in *VisitInput) {
+			in.Photos = []VisitPhotoInput{{DataURI: testutil.URI(make([]byte, MaxVisitPhotoBytes+1))}}
+		}, "dine photos must be smaller than 500KB"},
+		{"too many photos", func(in *VisitInput) {
+			in.Photos = slices.Repeat([]VisitPhotoInput{jpeg}, MaxVisitPhotos+1)
+		}, "dine photos must be 4 or fewer"},
+		{"duplicate kept photos", func(in *VisitInput) {
+			in.KeepPhotoIDs = []uuid.UUID{photo, photo}
+		}, "photo ids must be unique"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			in := VisitInput{
+				RestaurantName: "Hank's",
+				VisitedAt:      time.Now(),
+				PriceLevel:     2,
+				Ratings:        map[uuid.UUID]float64{person: 8},
+			}
+			tt.override(&in)
+			var got string
+			if err := in.Validate(); err != nil {
+				got = err.Error()
+			}
+			if got != tt.wantErr {
+				t.Fatalf("Validate() error = %q, want %q", got, tt.wantErr)
+			}
+		})
 	}
 }
 
@@ -155,39 +82,6 @@ func TestRestaurantInputValidateRejectsInvalidGoogleRating(t *testing.T) {
 	err := RestaurantInput{Name: "Hank's", GoogleRating: &rating}.Validate()
 	if err == nil {
 		t.Fatal("expected validation error")
-	}
-}
-
-func visitPhotoDataURI(data []byte) string {
-	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(data)
-}
-
-func TestVisitInputValidateChecksGoogleMetadata(t *testing.T) {
-	nan, high, rating := math.NaN(), 999.0, 4.5
-	badPrice, price := 9, 2
-	tests := []struct {
-		name     string
-		metadata GoogleRestaurantMetadata
-		wantErr  bool
-	}{
-		{name: "valid", metadata: GoogleRestaurantMetadata{GoogleRating: &rating, GooglePriceLevel: &price}},
-		{name: "NaN rating", metadata: GoogleRestaurantMetadata{GoogleRating: &nan}, wantErr: true},
-		{name: "rating above 5", metadata: GoogleRestaurantMetadata{GoogleRating: &high}, wantErr: true},
-		{name: "price level above 4", metadata: GoogleRestaurantMetadata{GooglePriceLevel: &badPrice}, wantErr: true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			err := VisitInput{
-				RestaurantName: "Hank's",
-				VisitedAt:      time.Now(),
-				PriceLevel:     2,
-				Ratings:        map[uuid.UUID]float64{uuid.New(): 8},
-				GoogleMetadata: tt.metadata,
-			}.Validate()
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("Validate() error = %v, want error %v", err, tt.wantErr)
-			}
-		})
 	}
 }
 
