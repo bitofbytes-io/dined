@@ -10,7 +10,6 @@ import (
 )
 
 func TestRenderTrophyShowsRedesignedRecordsAndTopRestaurants(t *testing.T) {
-	var out strings.Builder
 	data := PageData{
 		Stats: model.Stats{
 			TotalDines:         12,
@@ -39,11 +38,8 @@ func TestRenderTrophyShowsRedesignedRecordsAndTopRestaurants(t *testing.T) {
 			},
 		},
 	}
-	if err := Render(&out, "trophy", data); err != nil {
-		t.Fatal(err)
-	}
-	rendered := out.String()
-	for _, fragment := range []string{
+	rendered := renderPage(t, "trophy", data)
+	requireFragments(t, rendered,
 		"Total Dines",
 		"Family Average",
 		"Best Picker",
@@ -72,11 +68,7 @@ func TestRenderTrophyShowsRedesignedRecordsAndTopRestaurants(t *testing.T) {
 		"Caleb",
 		"Indian",
 		"9.5 avg",
-	} {
-		if !strings.Contains(rendered, fragment) {
-			t.Fatalf("rendered trophy missing %q:\n%s", fragment, rendered)
-		}
-	}
+	)
 	if got := strings.Count(rendered, `class="record"`); got != 9 {
 		t.Fatalf("rendered %d trophy records, want 9:\n%s", got, rendered)
 	}
@@ -88,23 +80,13 @@ func TestRenderTrophyShowsRedesignedRecordsAndTopRestaurants(t *testing.T) {
 }
 
 func TestRenderTrophyTopRestaurantsEmptyState(t *testing.T) {
-	var out strings.Builder
-	if err := Render(&out, "trophy", PageData{}); err != nil {
-		t.Fatal(err)
-	}
-	rendered := out.String()
-	if !strings.Contains(rendered, "All-Time Top Restaurants") || !strings.Contains(rendered, "Waiting on more dines") || !strings.Contains(rendered, "Waiting on cuisine data") ||
-		!strings.Contains(rendered, "Waiting on cuisine ratings") || !strings.Contains(rendered, "No repeats yet") {
-		t.Fatalf("rendered trophy missing top restaurant empty state:\n%s", rendered)
-	}
-	if !strings.Contains(rendered, "No mapped dines yet") {
-		t.Fatalf("rendered trophy missing map empty state:\n%s", rendered)
-	}
+	rendered := renderPage(t, "trophy", PageData{})
+	requireFragments(t, rendered, "All-Time Top Restaurants", "Waiting on more dines",
+		"Waiting on cuisine data", "Waiting on cuisine ratings", "No repeats yet", "No mapped dines yet")
 }
 
 func TestRenderTrophyShowsMapProxyImageWithoutGoogleKey(t *testing.T) {
-	var out strings.Builder
-	err := Render(&out, "trophy", PageData{
+	rendered := renderPage(t, "trophy", PageData{
 		TrophyMapReady: true,
 		TrophyMapPoints: []model.RestaurantMapPoint{
 			{RestaurantID: uuid.New(), Name: "Hank's Downtown Diner", Latitude: 35.7796, Longitude: -78.6382, VisitCount: 1, LatestVisitedAt: time.Now()},
@@ -113,11 +95,7 @@ func TestRenderTrophyShowsMapProxyImageWithoutGoogleKey(t *testing.T) {
 			{Name: "Hank's Downto...", Left: "50.000%", Top: "50.000%"},
 		},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	rendered := out.String()
-	for _, fragment := range []string{
+	requireFragments(t, rendered,
 		"Places We've Dined",
 		"1 pinned",
 		`class="dined-map-preview"`,
@@ -129,11 +107,7 @@ func TestRenderTrophyShowsMapProxyImageWithoutGoogleKey(t *testing.T) {
 		"Hank&#39;s Downto...",
 		`src="/trophy-case/map.png"`,
 		`id="photo-preview-modal"`,
-	} {
-		if !strings.Contains(rendered, fragment) {
-			t.Fatalf("rendered trophy missing %q:\n%s", fragment, rendered)
-		}
-	}
+	)
 	for _, fragment := range []string{"maps.googleapis.com", "key=", "GOOGLE_PLACES_API_KEY"} {
 		if strings.Contains(rendered, fragment) {
 			t.Fatalf("rendered trophy leaked %q:\n%s", fragment, rendered)

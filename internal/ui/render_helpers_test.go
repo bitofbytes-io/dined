@@ -11,6 +11,24 @@ import (
 
 var testPhotoDataURI = testutil.PhotoURI(1)
 
+func renderPage(t *testing.T, page string, data PageData) string {
+	t.Helper()
+	var out strings.Builder
+	if err := Render(&out, page, data); err != nil {
+		t.Fatal(err)
+	}
+	return out.String()
+}
+
+func requireFragments(t *testing.T, rendered string, fragments ...string) {
+	t.Helper()
+	for _, fragment := range fragments {
+		if !strings.Contains(rendered, fragment) {
+			t.Fatalf("rendered HTML missing %q:\n%s", fragment, rendered)
+		}
+	}
+}
+
 func loadTestAssetVersions(t *testing.T, dir string) {
 	t.Helper()
 	if err := LoadAssetVersions(dir); err != nil {
@@ -46,16 +64,4 @@ func staticScripts(t *testing.T) map[string]string {
 		t.Fatalf("found %d static scripts, want app.js and its feature modules", len(scripts))
 	}
 	return scripts
-}
-
-// appScript returns every static script joined, for checks on behaviour that
-// may live in any feature module.
-func appScript(t *testing.T) string {
-	t.Helper()
-	var all strings.Builder
-	for _, script := range staticScripts(t) {
-		all.WriteString(script)
-		all.WriteString("\n")
-	}
-	return all.String()
 }

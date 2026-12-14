@@ -1,7 +1,6 @@
 package places
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -15,8 +14,9 @@ import (
 )
 
 const (
-	hanksPlaceURL = "https://www.google.com/maps/place/Hank's+Downtown+Diner/@35.7796,-78.6382,17z/data=!3m1!4b1!4m6!3m5!1s0x89ac:0x1!8m2!3d35.7797!4d-78.6383!16s%2Fg%2F1"
-	hanksPlaceID  = "ChIJhanks0000000000"
+	hanksPlaceURL   = "https://www.google.com/maps/place/Hank's+Downtown+Diner/@35.7796,-78.6382,17z/data=!3m1!4b1!4m6!3m5!1s0x89ac:0x1!8m2!3d35.7797!4d-78.6383!16s%2Fg%2F1"
+	hanksPlaceID    = "ChIJhanks0000000000"
+	hanksDetailsURL = "https://www.google.com/maps/search/?api=1&query=Hanks&query_place_id=" + hanksPlaceID
 )
 
 // linkTransport answers by host and path, and records every request so tests
@@ -61,10 +61,6 @@ func redirect(to string) *http.Response {
 	return respond(http.StatusFound, "", map[string]string{"Location": to})
 }
 
-func linkClient(transport *linkTransport) *Client {
-	return &Client{apiKey: "test-key", http: &http.Client{Transport: transport}}
-}
-
 func TestResolveMapsLinkShortLinkFollowsRedirectAndSearchesByNameAndCoordinates(t *testing.T) {
 	var searchBody string
 	transport := &linkTransport{handle: func(req *http.Request) *http.Response {
@@ -81,7 +77,7 @@ func TestResolveMapsLinkShortLinkFollowsRedirectAndSearchesByNameAndCoordinates(
 		return nil
 	}}
 
-	place, err := linkClient(transport).ResolveMapsLink(context.Background(), "https://maps.app.goo.gl/abc123")
+	place, err := testClient(transport).ResolveMapsLink(t.Context(), "https://maps.app.goo.gl/abc123")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +108,7 @@ func TestResolveMapsLinkPlaceURLNeedsNoRedirect(t *testing.T) {
 		return nil
 	}}
 
-	place, err := linkClient(transport).ResolveMapsLink(context.Background(), hanksPlaceURL)
+	place, err := testClient(transport).ResolveMapsLink(t.Context(), hanksPlaceURL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +127,7 @@ func TestResolveMapsLinkUsesPlaceIDWhenLinkHasOne(t *testing.T) {
 		return respond(http.StatusOK, `{"id":"`+hanksPlaceID+`","displayName":{"text":"Hank's Downtown Diner"}}`, nil)
 	}}
 
-	place, err := linkClient(transport).ResolveMapsLink(context.Background(), "https://www.google.com/maps/search/?api=1&query=Hanks&query_place_id="+hanksPlaceID)
+	place, err := testClient(transport).ResolveMapsLink(t.Context(), hanksDetailsURL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,30 +136,49 @@ func TestResolveMapsLinkUsesPlaceIDWhenLinkHasOne(t *testing.T) {
 	}
 }
 
-func TestResolveMapsLinkRejectsOtherHostsWithoutAnyRequest(t *testing.T) {
-	for _, raw := range []string{
-		"https://example.com/maps/place/Hanks",
-		"https://maps.app.goo.gl.evil.example/abc",
-		"https://evil.example/https://maps.app.goo.gl/abc",
-		"https://www.google.com/search?q=hanks",
-		"https://goo.gl/maps-other/abc",
-		"https://google.com.evil.example/maps/place/Hanks",
-		"https://user@maps.app.goo.gl/abc",
-		"https://maps.app.goo.gl:8443/abc",
-		"http://maps.app.goo.gl/abc",
-		"ftp://maps.app.goo.gl/abc",
-		"maps.app.goo.gl/abc",
-		"not a url",
-		"",
+func TestResolveMapsLinkRejectedLinks(t *testing.T) {
+	for _, tt := range []struct {
+		raw          string
+		wantErr      error
+		wantRequests int
+	}{
+		{"https://example.com/maps/place/Hanks", ErrNotMapsLink, 0},
+		{"https://maps.app.goo.gl.evil.example/abc", ErrNotMapsLink, 0},
+		{"https://evil.example/https://maps.app.goo.gl/abc", ErrNotMapsLink, 0},
+		{"https://www.google.com/search?q=hanks", ErrNotMapsLink, 0},
+		{"https://goo.gl/maps-other/abc", ErrNotMapsLink, 0},
+		{"https://google.com.evil.example/maps/place/Hanks", ErrNotMapsLink, 0},
+		{"https://user@maps.app.goo.gl/abc", ErrNotMapsLink, 0},
+		{"https://maps.app.goo.gl:8443/abc", ErrNotMapsLink, 0},
+		{"http://maps.app.goo.gl/abc", ErrNotMapsLink, 0},
+		{"ftp://maps.app.goo.gl/abc", ErrNotMapsLink, 0},
+		{"maps.app.goo.gl/abc", ErrNotMapsLink, 0},
+		{"not a url", ErrNotMapsLink, 0},
+		{"", ErrNotMapsLink, 0},
+
+		// Searches and map views don't identify a single place with a pin.
+		{"https://www.google.com/maps", ErrLinkUnresolved, 0},
+		{"https://www.google.com/maps/search/?api=1&query=pizza", ErrLinkUnresolved, 0},
+		{"https://maps.google.com/?q=pizza", ErrLinkUnresolved, 0},
+		{"https://www.google.com/maps/place/35.7796,-78.6382/@35.7796,-78.6382,17z", ErrLinkUnresolved, 0},
+		{"https://www.google.com/maps/place/Hank's+Downtown+Diner", ErrLinkUnresolved, 0},
+		{"https://www.google.com/maps/place/Hank's+Downtown+Diner/@35.7796,-78.6382,17z", ErrLinkUnresolved, 0},
+		{"https://www.google.com/maps/@35.7796,-78.6382,17z", ErrLinkUnresolved, 0},
+		{"https://www.google.com/maps/place/@35.7796,-78.6382,17z", ErrLinkUnresolved, 0},
+
+		{"https://maps.app.goo.gl/no-redirect", ErrLinkUnresolved, 1},
+		{"https://maps.app.goo.gl/gone", ErrLinkUnresolved, 1},
 	} {
-		t.Run(raw, func(t *testing.T) {
-			transport := &linkTransport{handle: func(*http.Request) *http.Response { return nil }}
-			_, err := linkClient(transport).ResolveMapsLink(context.Background(), raw)
-			if !errors.Is(err, ErrNotMapsLink) {
-				t.Fatalf("err = %v, want ErrNotMapsLink", err)
-			}
-			if len(transport.requests) != 0 {
-				t.Fatalf("requests = %v, want none", transport.requests)
+		t.Run(tt.raw, func(t *testing.T) {
+			transport := &linkTransport{handle: func(req *http.Request) *http.Response {
+				if req.URL.Path == "/gone" {
+					return respond(http.StatusNotFound, "", nil)
+				}
+				return respond(http.StatusOK, "<html>", nil)
+			}}
+			_, err := testClient(transport).ResolveMapsLink(t.Context(), tt.raw)
+			if !errors.Is(err, tt.wantErr) || len(transport.requests) != tt.wantRequests {
+				t.Fatalf("err = %v, requests = %v, want %v and %d requests", err, transport.requests, tt.wantErr, tt.wantRequests)
 			}
 		})
 	}
@@ -177,26 +192,13 @@ func TestResolveMapsLinkDoesNotFollowRedirectToOtherHost(t *testing.T) {
 		return nil
 	}}
 
-	_, err := linkClient(transport).ResolveMapsLink(context.Background(), "https://maps.app.goo.gl/abc")
+	_, err := testClient(transport).ResolveMapsLink(t.Context(), "https://maps.app.goo.gl/abc")
 	if !errors.Is(err, ErrNotMapsLink) {
 		t.Fatalf("err = %v, want ErrNotMapsLink", err)
 	}
 	if hosts := transport.hosts(); len(hosts) != 1 || !hosts["maps.app.goo.gl"] {
 		t.Fatalf("requested hosts = %v, want only maps.app.goo.gl", hosts)
 	}
-}
-
-// rewriteTransport sends every request to an httptest server, whatever its host.
-type rewriteTransport struct {
-	target *url.URL
-	base   http.RoundTripper
-}
-
-func (r rewriteTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	clone := req.Clone(req.Context())
-	clone.URL.Scheme = r.target.Scheme
-	clone.URL.Host = r.target.Host
-	return r.base.RoundTrip(clone)
 }
 
 func TestResolveMapsLinkMalformedRedirectLocationIsUnresolved(t *testing.T) {
@@ -206,9 +208,13 @@ func TestResolveMapsLinkMalformedRedirectLocationIsUnresolved(t *testing.T) {
 			w.WriteHeader(http.StatusFound)
 		}))
 		target := mustParse(t, server.URL)
-		client := &Client{apiKey: "test-key", http: &http.Client{Transport: rewriteTransport{target: target, base: server.Client().Transport}}}
+		client := testClient(roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			clone := req.Clone(req.Context())
+			clone.URL.Scheme, clone.URL.Host = target.Scheme, target.Host
+			return server.Client().Transport.RoundTrip(clone)
+		}))
 
-		_, err := client.ResolveMapsLink(context.Background(), "https://maps.app.goo.gl/abc")
+		_, err := client.ResolveMapsLink(t.Context(), "https://maps.app.goo.gl/abc")
 		server.Close()
 		if !errors.Is(err, ErrLinkUnresolved) {
 			t.Fatalf("location %q: err = %v, want ErrLinkUnresolved", location, err)
@@ -224,7 +230,7 @@ func TestResolveMapsLinkStopsOnRedirectLoop(t *testing.T) {
 		return redirect("https://maps.app.goo.gl/a")
 	}}
 
-	_, err := linkClient(transport).ResolveMapsLink(context.Background(), "https://maps.app.goo.gl/a")
+	_, err := testClient(transport).ResolveMapsLink(t.Context(), "https://maps.app.goo.gl/a")
 	if !errors.Is(err, ErrLinkUnresolved) || !strings.Contains(err.Error(), "loop") {
 		t.Fatalf("err = %v, want redirect loop", err)
 	}
@@ -240,7 +246,7 @@ func TestResolveMapsLinkCapsLongRedirectChains(t *testing.T) {
 		return redirect("https://maps.app.goo.gl/hop" + strings.Repeat("x", count))
 	}}
 
-	_, err := linkClient(transport).ResolveMapsLink(context.Background(), "https://maps.app.goo.gl/start")
+	_, err := testClient(transport).ResolveMapsLink(t.Context(), "https://maps.app.goo.gl/start")
 	if !errors.Is(err, ErrLinkUnresolved) {
 		t.Fatalf("err = %v, want ErrLinkUnresolved", err)
 	}
@@ -249,63 +255,12 @@ func TestResolveMapsLinkCapsLongRedirectChains(t *testing.T) {
 	}
 }
 
-func TestResolveMapsLinkUnresolvable(t *testing.T) {
-	tests := []struct {
-		name    string
-		handle  func(req *http.Request) *http.Response
-		raw     string
-		wantErr error
-	}{
-		{"short link that does not redirect", func(*http.Request) *http.Response { return respond(http.StatusOK, "<html>", nil) }, "https://maps.app.goo.gl/abc", ErrLinkUnresolved},
-		{"short link that is gone", func(*http.Request) *http.Response { return respond(http.StatusNotFound, "", nil) }, "https://maps.app.goo.gl/abc", ErrLinkUnresolved},
-		{"maps page without a place", func(*http.Request) *http.Response { return nil }, "https://www.google.com/maps", ErrLinkUnresolved},
-		{"search page names no single place", func(*http.Request) *http.Response { return nil }, "https://www.google.com/maps/search/?api=1&query=pizza", ErrLinkUnresolved},
-		{"q search names no single place", func(*http.Request) *http.Response { return nil }, "https://maps.google.com/?q=pizza", ErrLinkUnresolved},
-		{"coordinates only", func(*http.Request) *http.Response { return nil }, "https://www.google.com/maps/place/35.7796,-78.6382/@35.7796,-78.6382,17z", ErrLinkUnresolved},
-		{"no match near the link", func(*http.Request) *http.Response {
-			return respond(http.StatusOK, `{"places":[{"id":"far","displayName":{"text":"Hank's Downtown Diner"},"location":{"latitude":40,"longitude":-74}}]}`, nil)
-		}, hanksPlaceURL, ErrLinkUnresolved},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			_, err := linkClient(&linkTransport{handle: tt.handle}).ResolveMapsLink(context.Background(), tt.raw)
-			if !errors.Is(err, tt.wantErr) {
-				t.Fatalf("err = %v, want %v", err, tt.wantErr)
-			}
-		})
-	}
-}
-
-func TestResolveMapsLinkSearchLinksMakeNoRequests(t *testing.T) {
-	// A search link names no single place, so it must be rejected before any
-	// outbound request, including a Places search.
-	for name, raw := range map[string]string{
-		"search page": "https://www.google.com/maps/search/?api=1&query=pizza",
-		"q search":    "https://maps.google.com/?q=pizza",
-	} {
-		t.Run(name, func(t *testing.T) {
-			transport := &linkTransport{handle: func(*http.Request) *http.Response {
-				return respond(http.StatusOK, `{"places":[{"id":"`+hanksPlaceID+`","displayName":{"text":"Hank's Downtown Diner"},"location":{"latitude":35.7797,"longitude":-78.6383}}]}`, nil)
-			}}
-
-			_, err := linkClient(transport).ResolveMapsLink(context.Background(), raw)
-
-			if !errors.Is(err, ErrLinkUnresolved) {
-				t.Fatalf("err = %v, want ErrLinkUnresolved", err)
-			}
-			if len(transport.requests) != 0 {
-				t.Fatalf("requests = %v, want none", transport.requests)
-			}
-		})
-	}
-}
-
 func TestResolveMapsLinkShortLinkHostFailureIsNotUnresolved(t *testing.T) {
 	for _, status := range []int{http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable} {
 		t.Run(strconv.Itoa(status), func(t *testing.T) {
 			transport := &linkTransport{handle: func(*http.Request) *http.Response { return respond(status, "", nil) }}
 
-			_, err := linkClient(transport).ResolveMapsLink(context.Background(), "https://maps.app.goo.gl/abc")
+			_, err := testClient(transport).ResolveMapsLink(t.Context(), "https://maps.app.goo.gl/abc")
 
 			if err == nil || errors.Is(err, ErrLinkUnresolved) || errors.Is(err, ErrNotMapsLink) {
 				t.Fatalf("err = %v, want a lookup failure", err)
@@ -333,7 +288,7 @@ func TestResolveMapsLinkPinComesOnlyFromTheDataSegment(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			transport := &linkTransport{handle: func(*http.Request) *http.Response { return respond(http.StatusOK, onPin, nil) }}
 
-			place, err := linkClient(transport).ResolveMapsLink(context.Background(), tt.raw)
+			place, err := testClient(transport).ResolveMapsLink(t.Context(), tt.raw)
 
 			if tt.wantID == "" {
 				if !errors.Is(err, ErrLinkUnresolved) || len(transport.requests) != 0 {
@@ -348,145 +303,57 @@ func TestResolveMapsLinkPinComesOnlyFromTheDataSegment(t *testing.T) {
 	}
 }
 
-func TestResolveMapsLinkPlaceNameWithoutCoordinatesIsRejected(t *testing.T) {
-	// A chain's name alone would resolve to an arbitrary branch, so no search is made.
-	transport := &linkTransport{handle: func(*http.Request) *http.Response {
-		return respond(http.StatusOK, `{"places":[{"id":"`+hanksPlaceID+`","displayName":{"text":"Hank's Downtown Diner"},"location":{"latitude":35.7797,"longitude":-78.6383}}]}`, nil)
-	}}
-
-	_, err := linkClient(transport).ResolveMapsLink(context.Background(), "https://www.google.com/maps/place/Hank's+Downtown+Diner")
-	if !errors.Is(err, ErrLinkUnresolved) {
-		t.Fatalf("err = %v, want ErrLinkUnresolved", err)
-	}
-	if len(transport.requests) != 0 {
-		t.Fatalf("requests = %v, want none", transport.requests)
-	}
-}
-
-func TestResolveMapsLinkPlaceNameWithOnlyViewCoordinatesIsUnresolved(t *testing.T) {
-	// The viewport center is not the restaurant's pin: centered near another
-	// branch of the chain, it would prefill that branch.
-	transport := &linkTransport{handle: func(*http.Request) *http.Response {
-		return respond(http.StatusOK, `{"places":[{"id":"otherbranch","displayName":{"text":"Hank's Downtown Diner"},"location":{"latitude":35.7796,"longitude":-78.6382}}]}`, nil)
-	}}
-
-	place, err := linkClient(transport).ResolveMapsLink(context.Background(), "https://www.google.com/maps/place/Hank's+Downtown+Diner/@35.7796,-78.6382,17z")
-	if !errors.Is(err, ErrLinkUnresolved) {
-		t.Fatalf("place = %#v, err = %v, want ErrLinkUnresolved", place, err)
-	}
-	if len(transport.requests) != 0 {
-		t.Fatalf("requests = %v, want none", transport.requests)
-	}
-}
-
 func TestResolveMapsLinkChoosesAmongNearbyBranchesByPin(t *testing.T) {
-	// Pin is 35.7797,-78.6383. 0.0043 degrees of latitude is about 0.3 miles and
-	// 0.0007 about 0.05, so every branch below is inside the search radius.
-	const (
-		onPin    = `{"id":"onpin","displayName":{"text":"Hank's Downtown Diner"},"location":{"latitude":35.7797,"longitude":-78.6383}}`
-		nearby   = `{"id":"nearby","displayName":{"text":"Hank's Downtown Diner"},"location":{"latitude":35.7840,"longitude":-78.6383}}`
-		northish = `{"id":"north","displayName":{"text":"Hank's Downtown Diner"},"location":{"latitude":35.7804,"longitude":-78.6383}}`
-		southish = `{"id":"south","displayName":{"text":"Hank's Downtown Diner"},"location":{"latitude":35.7790,"longitude":-78.6383}}`
-		farther  = `{"id":"farther","displayName":{"text":"Hank's Downtown Diner"},"location":{"latitude":35.7740,"longitude":-78.6383}}`
-	)
-	tests := []struct {
-		name    string
-		results string
-		wantID  string
-	}{
-		{"branch on the pin beats a more relevant one in range", nearby + "," + onPin, "onpin"},
-		{"branch on the pin beats the rest whatever the order", onPin + "," + nearby, "onpin"},
-		{"branch on the pin beats two others in range", nearby + "," + farther + "," + onPin, "onpin"},
-		{"branches equally close to the pin are ambiguous", northish + "," + southish, ""},
-		{"nobody on the pin is ambiguous", nearby + "," + farther, ""},
-		{"unrelated restaurant beside the pin does not veto the linked one", onPin + "," + `{"id":"pizza","displayName":{"text":"Joe's Pizza"},"location":{"latitude":35.7800,"longitude":-78.6383}}`, "onpin"},
-		{"unrelated restaurants do not break a tie either", `{"id":"pizza","displayName":{"text":"Joe's Pizza"},"location":{"latitude":35.7798,"longitude":-78.6383}}` + "," + onPin + "," + `{"id":"cafe","location":{"latitude":35.7796,"longitude":-78.6383}}`, "onpin"},
-		{"similarly close branches are ambiguous even if one is on the pin", onPin + "," + `{"id":"beside","displayName":{"text":"Hank's Downtown Diner"},"location":{"latitude":35.7801,"longitude":-78.6383}}`, ""},
+	const diner = "Hank's Downtown Diner"
+	candidate := func(id, name string, latitude float64) Place {
+		return Place{ID: id, DisplayName: Name{Text: name}, Location: Location{Latitude: latitude, Longitude: -78.6383}}
 	}
-	for _, tt := range tests {
+	onPin := candidate("onpin", diner, 35.7797)
+	nearby := candidate("nearby", diner, 35.7840) // About 0.3 miles north, inside the search radius.
+	farther := candidate("farther", diner, 35.7740)
+	north := candidate("north", diner, 35.7804)
+	south := candidate("south", diner, 35.7790)
+	beside := candidate("beside", diner, 35.7801)
+
+	for _, tt := range []struct {
+		name       string
+		candidates []Place
+		wantID     string // Empty for an unresolved link.
+	}{
+		{"outside the search radius", []Place{candidate("far", diner, 40)}, ""},
+		{"only branch off the pin", []Place{nearby}, ""},
+		{"only branch on the pin", []Place{onPin}, "onpin"},
+		{"best match listed second", []Place{nearby, onPin}, "onpin"},
+		{"best match listed first", []Place{onPin, nearby}, "onpin"},
+		{"best match listed third", []Place{nearby, farther, onPin}, "onpin"},
+		{"equally close branches", []Place{north, south}, ""},
+		{"no branch on the pin", []Place{nearby, farther}, ""},
+		{"second branch too close to call", []Place{onPin, beside}, ""},
+		{"unrelated neighbor", []Place{onPin, candidate("pizza", "Joe's Pizza", 35.7800)}, "onpin"},
+		{"unrelated neighbors on both sides", []Place{candidate("pizza", "Joe's Pizza", 35.7798), onPin, candidate("cafe", "", 35.7796)}, "onpin"},
+
+		{"different restaurant", []Place{candidate("other", "Joe's Pizza", 35.7797)}, ""},
+		{"missing name", []Place{candidate("other", "", 35.7797)}, ""},
+		{"one shared word", []Place{candidate("other", "Downtown Pizza", 35.7797)}, ""},
+		{"reordered words", []Place{candidate("other", "Diner Downtown Hank's", 35.7797)}, ""},
+		{"case and punctuation", []Place{candidate("same", "HANKS downtown diner", 35.7797)}, "same"},
+		{"longer name", []Place{candidate("longer", "Hank's Downtown Diner & Bar", 35.7797)}, "longer"},
+		{"added word", []Place{candidate("famous", "Hank's Famous Downtown Diner", 35.7797)}, "famous"},
+	} {
 		t.Run(tt.name, func(t *testing.T) {
+			body, err := json.Marshal(searchResponse{Places: tt.candidates})
+			if err != nil {
+				t.Fatal(err)
+			}
 			transport := &linkTransport{handle: func(*http.Request) *http.Response {
-				return respond(http.StatusOK, `{"places":[`+tt.results+`]}`, nil)
+				return respond(http.StatusOK, string(body), nil)
 			}}
-
-			place, err := linkClient(transport).ResolveMapsLink(context.Background(), hanksPlaceURL)
-
+			place, err := testClient(transport).ResolveMapsLink(t.Context(), hanksPlaceURL)
 			if tt.wantID == "" {
 				if !errors.Is(err, ErrLinkUnresolved) {
 					t.Fatalf("place = %#v, err = %v, want ErrLinkUnresolved", place, err)
 				}
-				return
-			}
-			if err != nil || place.ID != tt.wantID {
-				t.Fatalf("place = %#v, err = %v, want %q", place, err, tt.wantID)
-			}
-		})
-	}
-}
-
-func TestResolveMapsLinkSingleResultMustBeOnThePin(t *testing.T) {
-	// Pin is 35.7797,-78.6383. A branch 0.0043 degrees north is about 0.3 miles
-	// away: inside the search radius, but not the linked branch.
-	tests := []struct {
-		name   string
-		result string
-		wantID string
-	}{
-		{"same-name branch far from the pin", `{"id":"nearby","displayName":{"text":"Hank's Downtown Diner"},"location":{"latitude":35.7840,"longitude":-78.6383}}`, ""},
-		{"same-name branch on the pin", `{"id":"onpin","displayName":{"text":"Hank's Downtown Diner"},"location":{"latitude":35.7797,"longitude":-78.6383}}`, "onpin"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			transport := &linkTransport{handle: func(*http.Request) *http.Response {
-				return respond(http.StatusOK, `{"places":[`+tt.result+`]}`, nil)
-			}}
-
-			place, err := linkClient(transport).ResolveMapsLink(context.Background(), hanksPlaceURL)
-
-			if tt.wantID == "" {
-				if !errors.Is(err, ErrLinkUnresolved) {
-					t.Fatalf("place = %#v, err = %v, want ErrLinkUnresolved", place, err)
-				}
-				return
-			}
-			if err != nil || place.ID != tt.wantID {
-				t.Fatalf("place = %#v, err = %v, want %q", place, err, tt.wantID)
-			}
-		})
-	}
-}
-
-func TestResolveMapsLinkRequiresTheLinkedName(t *testing.T) {
-	const onPin = `"location":{"latitude":35.7797,"longitude":-78.6383}`
-	tests := []struct {
-		name    string
-		result  string
-		wantID  string
-		wantErr bool
-	}{
-		{"only nearby result is a different restaurant", `{"id":"other","displayName":{"text":"Joe's Pizza"},` + onPin + `}`, "", true},
-		{"only nearby result has no name", `{"id":"other",` + onPin + `}`, "", true},
-		{"name only shares a word", `{"id":"other","displayName":{"text":"Downtown Pizza"},` + onPin + `}`, "", true},
-		{"name has the linked words in another order", `{"id":"other","displayName":{"text":"Diner Downtown Hank's"},` + onPin + `}`, "", true},
-		{"same name ignoring case and punctuation", `{"id":"same","displayName":{"text":"HANKS downtown diner"},` + onPin + `}`, "same", false},
-		{"linked name is part of the place's name", `{"id":"longer","displayName":{"text":"Hank's Downtown Diner & Bar"},` + onPin + `}`, "longer", false},
-		{"place's name has a word added inside the linked name", `{"id":"famous","displayName":{"text":"Hank's Famous Downtown Diner"},` + onPin + `}`, "famous", false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			transport := &linkTransport{handle: func(*http.Request) *http.Response {
-				return respond(http.StatusOK, `{"places":[`+tt.result+`]}`, nil)
-			}}
-
-			place, err := linkClient(transport).ResolveMapsLink(context.Background(), hanksPlaceURL)
-
-			if tt.wantErr {
-				if !errors.Is(err, ErrLinkUnresolved) {
-					t.Fatalf("place = %#v, err = %v, want ErrLinkUnresolved", place, err)
-				}
-				return
-			}
-			if err != nil || place.ID != tt.wantID {
+			} else if err != nil || place == nil || place.ID != tt.wantID {
 				t.Fatalf("place = %#v, err = %v, want %q", place, err, tt.wantID)
 			}
 		})
@@ -510,89 +377,35 @@ func TestNamesMatchUsesEachFoundWordOnce(t *testing.T) {
 	}
 }
 
-func TestResolveMapsLinkUnknownPlaceIDIsUnresolved(t *testing.T) {
-	tests := []struct {
-		name   string
-		status int
-		body   string
+func TestResolveMapsLinkDetailsErrors(t *testing.T) {
+	for _, tt := range []struct {
+		name           string
+		status         int
+		body           string
+		wantUnresolved bool
 	}{
-		{"404", http.StatusNotFound, `{"error":{"code":404,"status":"NOT_FOUND"}}`},
-		{"404 without a body", http.StatusNotFound, ``},
-		{"not found status", http.StatusBadRequest, `{"error":{"status":"NOT_FOUND"}}`},
-		{"invalid request status", http.StatusBadRequest, `{"error":{"status":"INVALID_REQUEST"}}`},
-		{"invalid argument for a malformed ID", http.StatusBadRequest, `{"error":{"code":400,"message":"Invalid place ID.","status":"INVALID_ARGUMENT"}}`},
-	}
-	for _, tt := range tests {
+		{"404", http.StatusNotFound, `{"error":{"code":404,"status":"NOT_FOUND"}}`, true},
+		{"404 without a body", http.StatusNotFound, "", true},
+		{"not found status", http.StatusBadRequest, `{"error":{"status":"NOT_FOUND"}}`, true},
+		{"invalid request", http.StatusBadRequest, `{"error":{"status":"INVALID_REQUEST"}}`, true},
+		{"malformed place ID", http.StatusBadRequest, `{"error":{"code":400,"message":"Invalid place ID.","status":"INVALID_ARGUMENT"}}`, true},
+		{"invalid API key", http.StatusBadRequest, `{"error":{"code":400,"message":"API key not valid.","status":"INVALID_ARGUMENT","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"API_KEY_INVALID","domain":"googleapis.com"}]}}`, false},
+		{"expired API key", http.StatusBadRequest, `{"error":{"code":400,"status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_EXPIRED"}]}}`, false},
+		{"unparsable body", http.StatusBadRequest, `<html>INVALID_ARGUMENT`, false},
+		{"server error", http.StatusServiceUnavailable, `{"error":{"status":"UNAVAILABLE"}}`, false},
+	} {
 		t.Run(tt.name, func(t *testing.T) {
 			transport := &linkTransport{handle: func(*http.Request) *http.Response { return respond(tt.status, tt.body, nil) }}
-
-			place, err := linkClient(transport).ResolveMapsLink(context.Background(), "https://www.google.com/maps/search/?api=1&query=Hanks&query_place_id="+hanksPlaceID)
-
-			if !errors.Is(err, ErrLinkUnresolved) {
-				t.Fatalf("place = %#v, err = %v, want ErrLinkUnresolved", place, err)
-			}
-		})
-	}
-}
-
-func TestResolveMapsLinkCredentialErrorIsNotUnresolved(t *testing.T) {
-	tests := []struct {
-		name string
-		body string
-	}{
-		{"invalid API key", `{"error":{"code":400,"message":"API key not valid.","status":"INVALID_ARGUMENT","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"API_KEY_INVALID","domain":"googleapis.com"}]}}`},
-		{"expired API key", `{"error":{"code":400,"status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_EXPIRED"}]}}`},
-		{"unparsable body", `<html>INVALID_ARGUMENT`},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			transport := &linkTransport{handle: func(*http.Request) *http.Response { return respond(http.StatusBadRequest, tt.body, nil) }}
-
-			_, err := linkClient(transport).ResolveMapsLink(context.Background(), "https://www.google.com/maps/search/?api=1&query=Hanks&query_place_id="+hanksPlaceID)
-
-			if err == nil || errors.Is(err, ErrLinkUnresolved) {
-				t.Fatalf("err = %v, want a lookup failure", err)
-			}
-		})
-	}
-}
-
-func TestResolveMapsLinkDetailsServerErrorIsNotUnresolved(t *testing.T) {
-	transport := &linkTransport{handle: func(*http.Request) *http.Response {
-		return respond(http.StatusServiceUnavailable, `{"error":{"status":"UNAVAILABLE"}}`, nil)
-	}}
-
-	_, err := linkClient(transport).ResolveMapsLink(context.Background(), "https://www.google.com/maps/search/?api=1&query=Hanks&query_place_id="+hanksPlaceID)
-
-	if err == nil || errors.Is(err, ErrLinkUnresolved) {
-		t.Fatalf("err = %v, want a lookup failure", err)
-	}
-}
-
-func TestResolveMapsLinkMapViewOnlyIsUnresolvedWithoutSearching(t *testing.T) {
-	for _, raw := range []string{
-		"https://www.google.com/maps/@35.7796,-78.6382,17z",
-		"https://www.google.com/maps/place/@35.7796,-78.6382,17z",
-	} {
-		t.Run(raw, func(t *testing.T) {
-			transport := &linkTransport{handle: func(*http.Request) *http.Response {
-				return respond(http.StatusOK, `{"places":[{"id":"`+hanksPlaceID+`","displayName":{"text":"Hank's Downtown Diner"},"location":{"latitude":35.7796,"longitude":-78.6382}}]}`, nil)
-			}}
-
-			_, err := linkClient(transport).ResolveMapsLink(context.Background(), raw)
-
-			if !errors.Is(err, ErrLinkUnresolved) {
-				t.Fatalf("err = %v, want ErrLinkUnresolved", err)
-			}
-			if len(transport.requests) != 0 {
-				t.Fatalf("requests = %v, want none", transport.requests)
+			_, err := testClient(transport).ResolveMapsLink(t.Context(), hanksDetailsURL)
+			if err == nil || errors.Is(err, ErrNotMapsLink) || errors.Is(err, ErrLinkUnresolved) != tt.wantUnresolved {
+				t.Fatalf("err = %v, want details failure with unresolved = %t", err, tt.wantUnresolved)
 			}
 		})
 	}
 }
 
 func TestResolveMapsLinkNeedsConfiguredClient(t *testing.T) {
-	_, err := NewClient("").ResolveMapsLink(context.Background(), hanksPlaceURL)
+	_, err := NewClient("").ResolveMapsLink(t.Context(), hanksPlaceURL)
 	if err == nil || errors.Is(err, ErrNotMapsLink) || errors.Is(err, ErrLinkUnresolved) {
 		t.Fatalf("err = %v, want a not-configured error", err)
 	}

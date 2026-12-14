@@ -26,14 +26,24 @@ func pickForm(people []model.Person, name, picker string) url.Values {
 }
 
 func TestRouterLogPageDefaultsPickerToEverybody(t *testing.T) {
-	router, token := newAuthenticatedTestRouter(t, repository.NewMemoryStore())
+	store := repository.NewMemoryStore()
+	people := storePeople(t, store)
+	router, token := newAuthenticatedTestRouter(t, store)
 	rec := getWithSession(router, token, "/log")
 	body := rec.Body.String()
-	if rec.Code != http.StatusOK || !strings.Contains(body, `name="picker_id" value="everybody" checked>`) {
-		t.Fatalf("status %d, want Everybody checked:\n%s", rec.Code, body)
+	_, rest, found := strings.Cut(body, `<fieldset class="picker-field">`)
+	picker, _, _ := strings.Cut(rest, "</fieldset>")
+	if rec.Code != http.StatusOK || !found || !strings.Contains(picker, `name="picker_id" value="everybody" checked`) ||
+		!strings.Contains(picker, `>Everybody</span>`) || strings.Count(picker, " checked") != 1 {
+		t.Fatalf("status %d, want only Everybody checked:\n%s", rec.Code, body)
 	}
-	if strings.Count(body, `name="picker_id"`) != 5 || strings.Count(body, `name="picker_id" value="everybody" checked>`) != 1 {
-		t.Fatalf("log should offer Everybody and four people with only Everybody checked:\n%s", body)
+	if strings.Count(picker, `type="radio" name="picker_id"`) != len(people)+1 {
+		t.Fatalf("log should offer Everybody and each person:\n%s", picker)
+	}
+	for _, person := range people {
+		if !strings.Contains(picker, `name="picker_id" value="`+person.ID.String()+`"`) || !strings.Contains(picker, ">"+person.Name+"</span>") {
+			t.Fatalf("missing picker for %s:\n%s", person.Name, picker)
+		}
 	}
 }
 

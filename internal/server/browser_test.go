@@ -130,10 +130,11 @@ func TestLogFormPickingRestaurantReplacesOtherGooglePlace(t *testing.T) {
 		field.value = value;
 		field.dispatchEvent(new Event("input", { bubbles: true }));
 	};
-	window.dinedFields = () => Object.fromEntries(["restaurant_id", "google_place_id", "phone", "website", "latitude", "longitude", "google_rating", "google_price_level", "category"]
+	window.dinedFields = () => Object.fromEntries(["restaurant_id", "city", "google_place_id", "phone", "website", "latitude", "longitude", "google_rating", "google_price_level", "category"]
 		.map((name) => [name, document.querySelector("[name='" + name + "']").value]));`
 	type fields struct {
 		RestaurantID     string `json:"restaurant_id"`
+		City             string `json:"city"`
 		GooglePlaceID    string `json:"google_place_id"`
 		Phone            string `json:"phone"`
 		Website          string `json:"website"`
@@ -144,6 +145,7 @@ func TestLogFormPickingRestaurantReplacesOtherGooglePlace(t *testing.T) {
 		Category         string `json:"category"`
 	}
 	hanks := fields{GooglePlaceID: "demo-hanks", Phone: "919-555-0100", Website: "https://hanks.example", Latitude: "35.779600", Longitude: "-78.638200", GoogleRating: "4.3", GooglePriceLevel: "2", Category: "American"}
+	var unmatchedCity string
 	var picked, unpicked, patio, backToCorner fields
 	err := chromedp.Do(browserCtx,
 		enableNetwork(),
@@ -152,8 +154,9 @@ func TestLogFormPickingRestaurantReplacesOtherGooglePlace(t *testing.T) {
 		chromedp.Navigate(logURL),
 		chromedp.WaitVisible(css(`[data-log-form]`)),
 		chromedp.Evaluate[chromedp.Void](helpers),
-		// Pick Corner Noodles from the list, then clear Google's address so it matches.
-		evalInto(`dinedType("restaurant_name", "Corner Noodles"); dinedType("address", ""); dinedFields()`, &picked),
+		// The name alone doesn't match while Google's address is still filled in.
+		evalInto(`dinedType("restaurant_name", "Corner Noodles"); dinedFields().city`, &unmatchedCity),
+		evalInto(`dinedType("address", ""); dinedFields()`, &picked),
 		// Typing a name that is not listed un-picks it and restores Hank's place.
 		evalInto(`dinedType("restaurant_name", "Corner Noodles Annex"); dinedFields()`, &unpicked),
 		// Pick a restaurant with its own place, then switch to Corner Noodles.
@@ -167,13 +170,16 @@ func TestLogFormPickingRestaurantReplacesOtherGooglePlace(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if unmatchedCity != "Raleigh" {
+		t.Fatalf("city before matching a restaurant = %q, want Raleigh", unmatchedCity)
+	}
 	if want := (fields{RestaurantID: corner.ID.String()}); picked != want {
 		t.Fatalf("after picking Corner Noodles: %#v, want %#v", picked, want)
 	}
 	if unpicked != hanks {
 		t.Fatalf("after un-picking: %#v, want Hank's Google place restored %#v", unpicked, hanks)
 	}
-	if want := (fields{RestaurantID: patioID, GooglePlaceID: "demo-patio", Category: "Mexican"}); patio != want {
+	if want := (fields{RestaurantID: patioID, City: "Apex", GooglePlaceID: "demo-patio", Category: "Mexican"}); patio != want {
 		t.Fatalf("after picking El Patio Verde: %#v, want %#v", patio, want)
 	}
 	if want := (fields{RestaurantID: corner.ID.String()}); backToCorner != want {

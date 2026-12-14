@@ -1,7 +1,6 @@
 package places
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -119,19 +118,16 @@ func TestStaticMapURLCapsMarkers(t *testing.T) {
 }
 
 func TestStaticMapRedactsRequestErrors(t *testing.T) {
-	client := &Client{
-		apiKey: "secret-key",
-		http: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
-			return nil, &url.Error{Op: "Get", URL: req.URL.String(), Err: errors.New("network down")}
-		})},
-	}
+	client := testClient(roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		return nil, &url.Error{Op: "Get", URL: req.URL.String(), Err: errors.New("network down")}
+	}))
 
-	_, err := client.StaticMap(context.Background(), StaticMapRequest{Markers: []StaticMapMarker{{Latitude: 35.7796, Longitude: -78.6382}}})
+	_, err := client.StaticMap(t.Context(), StaticMapRequest{Markers: []StaticMapMarker{{Latitude: 35.7796, Longitude: -78.6382}}})
 	if err == nil {
 		t.Fatal("expected request error")
 	}
 	message := err.Error()
-	for _, leaked := range []string{"secret-key", "key=", "maps.googleapis.com"} {
+	for _, leaked := range []string{client.apiKey, "key=", "maps.googleapis.com"} {
 		if strings.Contains(message, leaked) {
 			t.Fatalf("static map error leaked %q: %q", leaked, message)
 		}
@@ -151,6 +147,10 @@ func staticMapQuery(t *testing.T, mapURL string) url.Values {
 		t.Fatalf("unexpected static map endpoint: %s", mapURL)
 	}
 	return parsed.Query()
+}
+
+func testClient(transport http.RoundTripper) *Client {
+	return &Client{apiKey: "test-key", http: &http.Client{Transport: transport}}
 }
 
 type roundTripFunc func(*http.Request) (*http.Response, error)

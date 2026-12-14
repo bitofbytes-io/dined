@@ -13,8 +13,7 @@ func TestRenderRestaurantIsReadOnlyForAuthenticatedUsers(t *testing.T) {
 	restaurantID := uuid.New()
 	visitID := uuid.New()
 	placeID := "place-1"
-	var out strings.Builder
-	err := Render(&out, "restaurant", PageData{
+	rendered := renderPage(t, "restaurant", PageData{
 		Authenticated:  true,
 		ReadOnlyVisits: true,
 		Restaurant: &model.Restaurant{
@@ -32,15 +31,7 @@ func TestRenderRestaurantIsReadOnlyForAuthenticatedUsers(t *testing.T) {
 			Ratings:    []model.Rating{{Person: model.Person{Name: "Daniel"}, Score: 8}},
 		}},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	rendered := out.String()
-	for _, fragment := range []string{"Tupelo Honey Southern Kitchen &amp; Bar", "Chain", "Daniel 8"} {
-		if !strings.Contains(rendered, fragment) {
-			t.Fatalf("rendered restaurant missing %q:\n%s", fragment, rendered)
-		}
-	}
+	requireFragments(t, rendered, "Tupelo Honey Southern Kitchen &amp; Bar", "Chain", "Daniel 8")
 	for _, fragment := range []string{
 		"Edit Details",
 		"Log Another Dine",
@@ -70,8 +61,7 @@ func TestRenderRestaurantEditPrefillsOverrideFields(t *testing.T) {
 	price := 2
 	placeID := "place-1"
 	returnVisitID := uuid.New().String()
-	var out strings.Builder
-	err := Render(&out, "restaurant-edit", PageData{
+	rendered := renderPage(t, "restaurant-edit", PageData{
 		ReturnVisitID: returnVisitID,
 		Restaurant: &model.Restaurant{
 			ID:               restaurantID,
@@ -87,15 +77,11 @@ func TestRenderRestaurantEditPrefillsOverrideFields(t *testing.T) {
 			IsChain:          true,
 		},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	rendered := out.String()
-	for _, fragment := range []string{
-		`action="/restaurants/` + restaurantID.String() + `"`,
-		`id="restaurant-google-refresh-form" method="post" action="/restaurants/` + restaurantID.String() + `/google-refresh"`,
-		`name="return_visit_id" value="` + returnVisitID + `"`,
-		`href="/visits/` + returnVisitID + `/edit">Return to Edit Dine</a>`,
+	requireFragments(t, rendered,
+		`action="/restaurants/`+restaurantID.String()+`"`,
+		`id="restaurant-google-refresh-form" method="post" action="/restaurants/`+restaurantID.String()+`/google-refresh"`,
+		`name="return_visit_id" value="`+returnVisitID+`"`,
+		`href="/visits/`+returnVisitID+`/edit">Return to Edit Dine</a>`,
 		`name="restaurant_name" value="Hank&#39;s Corrected Diner"`,
 		`name="category" placeholder="American, Southern, Sushi..." value="Southern"`,
 		`name="address" placeholder="Optional" value="202 Corrected Way"`,
@@ -105,9 +91,5 @@ func TestRenderRestaurantEditPrefillsOverrideFields(t *testing.T) {
 		`value="2" selected>$$</option>`,
 		`form="restaurant-google-refresh-form">Refresh Google Info</button>`,
 		`name="is_chain" value="true" checked>`,
-	} {
-		if !strings.Contains(rendered, fragment) {
-			t.Fatalf("rendered restaurant edit missing %q:\n%s", fragment, rendered)
-		}
-	}
+	)
 }
