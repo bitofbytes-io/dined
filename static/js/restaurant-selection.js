@@ -86,6 +86,13 @@ export function syncRestaurantSelection(form) {
   if (!name || !id) return;
   var previousID = id.value;
 
+  // The Want to Try restaurant may be outside the 50 suggestions.
+  if (id.dataset.prefillId && name.value === name.defaultValue && address && address.value === address.defaultValue) {
+    id.value = id.dataset.prefillId;
+    releaseRestaurantPlace(form);
+    return;
+  }
+
   var option = null;
   var options = restaurantOptions(name.value);
   var currentAddress = address ? address.value.trim() : "";
