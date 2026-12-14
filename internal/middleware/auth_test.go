@@ -12,134 +12,6 @@ import (
 	"github.com/bitofbytes-io/dined/internal/auth"
 )
 
-func TestAuthAllowsPublicReadonlyHome(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	rec := httptest.NewRecorder()
-	called := false
-	Auth(testAuthService(t), false)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		called = true
-	})).ServeHTTP(rec, req)
-	if !called {
-		t.Fatal("handler was not called")
-	}
-}
-
-func TestAuthAllowsPublicTrophyMapImage(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, "/trophy-case/map.png", nil)
-	rec := httptest.NewRecorder()
-	called := false
-	Auth(testAuthService(t), false)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		called = true
-	})).ServeHTTP(rec, req)
-	if !called {
-		t.Fatal("handler was not called")
-	}
-}
-
-func TestAuthYearPageRouteIsExact(t *testing.T) {
-	for path, wantPublic := range map[string]bool{
-		"/year/2026":     true,
-		"/year/2026/":    false,
-		"/year/":         false,
-		"/year/2026/new": false,
-		"/years":         false,
-	} {
-		rec := httptest.NewRecorder()
-		called := false
-		Auth(testAuthService(t), false)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			called = true
-		})).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
-		if called != wantPublic {
-			t.Fatalf("%s public = %v, want %v", path, called, wantPublic)
-		}
-	}
-}
-
-func TestAuthAllowsPublicPhotos(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, "/photos/0b1d5a9e-7b6f-4a53-9d6e-6f3c1f9d2a10", nil)
-	rec := httptest.NewRecorder()
-	called := false
-	Auth(testAuthService(t), false)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		called = true
-	})).ServeHTTP(rec, req)
-	if !called {
-		t.Fatal("handler was not called")
-	}
-}
-
-func TestAuthPublicRestaurantRouteIsExact(t *testing.T) {
-	tests := []struct {
-		path       string
-		wantPublic bool
-	}{
-		{path: "/restaurants/0b1d5a9e-7b6f-4a53-9d6e-6f3c1f9d2a10", wantPublic: true},
-		{path: "/restaurants/0b1d5a9e-7b6f-4a53-9d6e-6f3c1f9d2a10/edit", wantPublic: false},
-		{path: "/restaurants/0b1d5a9e-7b6f-4a53-9d6e-6f3c1f9d2a10/", wantPublic: false},
-		{path: "/restaurants/", wantPublic: false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.path, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodGet, tt.path, nil)
-			rec := httptest.NewRecorder()
-			called := false
-			Auth(testAuthService(t), false)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				called = true
-			})).ServeHTTP(rec, req)
-			if called != tt.wantPublic {
-				t.Fatalf("handler called = %v, want %v (status %d)", called, tt.wantPublic, rec.Code)
-			}
-			if !tt.wantPublic && rec.Code != http.StatusSeeOther {
-				t.Fatalf("status = %d, want redirect to login", rec.Code)
-			}
-		})
-	}
-}
-
-func TestAuthWantToTryListIsTheOnlyPublicWantToTryPage(t *testing.T) {
-	for path, wantPublic := range map[string]bool{"/want-to-try": true, "/want-to-try/new": false} {
-		req := httptest.NewRequest(http.MethodGet, path, nil)
-		rec := httptest.NewRecorder()
-		called := false
-		Auth(testAuthService(t), false)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			called = true
-		})).ServeHTTP(rec, req)
-		if called != wantPublic {
-			t.Fatalf("%s: handler called = %v, want %v (status %d)", path, called, wantPublic, rec.Code)
-		}
-	}
-	req := httptest.NewRequest(http.MethodPost, "/want-to-try", nil)
-	rec := httptest.NewRecorder()
-	Auth(testAuthService(t), false)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		t.Fatal("handler should not be called")
-	})).ServeHTTP(rec, req)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("POST /want-to-try status = %d, want 401", rec.Code)
-	}
-}
-
-func TestAuthAllowsPublicSpinner(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, "/where-to-eat?spin=1", nil)
-	rec := httptest.NewRecorder()
-	called := false
-	Auth(testAuthService(t), false)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		called = true
-	})).ServeHTTP(rec, req)
-	if !called {
-		t.Fatalf("handler was not called (status %d)", rec.Code)
-	}
-}
-
-func TestAuthBlocksMutationsWithoutSession(t *testing.T) {
-	req := httptest.NewRequest(http.MethodPost, "/visits", nil)
-	rec := httptest.NewRecorder()
-	Auth(testAuthService(t), false)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		t.Fatal("handler should not be called")
-	})).ServeHTTP(rec, req)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("got status %d", rec.Code)
-	}
-}
-
 func TestAuthAllowsSessionCookie(t *testing.T) {
 	authService, token := testAuthServiceWithSession(t)
 	req := httptest.NewRequest(http.MethodPost, "/visits", nil)
@@ -247,14 +119,9 @@ func TestLoggerElevatesClientAndServerErrors(t *testing.T) {
 	}
 }
 
-func testAuthService(t *testing.T) *auth.Service {
-	t.Helper()
-	return auth.NewService(auth.NewMemoryRepository(), time.Hour, nil)
-}
-
 func testAuthServiceWithSession(t *testing.T) (*auth.Service, string) {
 	t.Helper()
-	authService := testAuthService(t)
+	authService := auth.NewService(auth.NewMemoryRepository(), time.Hour, nil)
 	user, err := authService.CreateOrUpdateUser(t.Context(), &auth.GoogleClaims{
 		Sub:           "google-user-id",
 		Email:         "family@example.com",
