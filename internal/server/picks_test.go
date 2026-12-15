@@ -41,8 +41,10 @@ func TestRouterLogPageDefaultsPickerToEverybody(t *testing.T) {
 		t.Fatalf("log should offer Everybody and each person:\n%s", picker)
 	}
 	for _, person := range people {
-		if !strings.Contains(picker, `name="picker_id" value="`+person.ID.String()+`"`) || !strings.Contains(picker, ">"+person.Name+"</span>") {
-			t.Fatalf("missing picker for %s:\n%s", person.Name, picker)
+		_, afterID, found := strings.Cut(picker, `name="picker_id" value="`+person.ID.String()+`"`)
+		label, _, closed := strings.Cut(afterID, "</label>")
+		if !found || !closed || !strings.Contains(label, ">"+person.Name+"</span>") {
+			t.Fatalf("want picker %s labeled %q:\n%s", person.ID, person.Name, picker)
 		}
 	}
 }
