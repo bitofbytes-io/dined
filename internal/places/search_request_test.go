@@ -22,6 +22,7 @@ var googleRequestFields = map[string][]string{
 	"/v1/places:searchNearby": {
 		"languageCode", "regionCode", "includedTypes", "excludedTypes", "includedPrimaryTypes",
 		"excludedPrimaryTypes", "maxResultCount", "rankPreference", "locationRestriction", "routingParameters",
+		"includeFutureOpeningBusinesses",
 	},
 }
 
@@ -70,7 +71,7 @@ func TestFakeGooglePlacesSearchFields(t *testing.T) {
 		{"searchText", "includeFutureOpeningBusinesses", http.StatusOK},
 		{"searchText", "strictTypeFilter", http.StatusBadRequest},
 		{"searchNearby", "includePureServiceAreaBusinesses", http.StatusBadRequest},
-		{"searchNearby", "includeFutureOpeningBusinesses", http.StatusBadRequest},
+		{"searchNearby", "includeFutureOpeningBusinesses", http.StatusOK},
 	} {
 		t.Run(tt.endpoint+"/"+tt.field, func(t *testing.T) {
 			body := strings.NewReader(`{"` + tt.field + `":true}`)
