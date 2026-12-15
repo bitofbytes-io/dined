@@ -17,6 +17,7 @@ var googleRequestFields = map[string][]string{
 		"textQuery", "languageCode", "regionCode", "rankPreference", "includedType", "openNow",
 		"minRating", "maxResultCount", "pageSize", "pageToken", "priceLevels", "strictTypeFiltering",
 		"locationBias", "locationRestriction", "evOptions", "routingParameters", "searchAlongRouteParameters",
+		"includePureServiceAreaBusinesses", "includeFutureOpeningBusinesses",
 	},
 	"/v1/places:searchNearby": {
 		"languageCode", "regionCode", "includedTypes", "excludedTypes", "includedPrimaryTypes",
