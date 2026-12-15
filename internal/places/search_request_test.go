@@ -17,10 +17,12 @@ var googleRequestFields = map[string][]string{
 		"textQuery", "languageCode", "regionCode", "rankPreference", "includedType", "openNow",
 		"minRating", "maxResultCount", "pageSize", "pageToken", "priceLevels", "strictTypeFiltering",
 		"locationBias", "locationRestriction", "evOptions", "routingParameters", "searchAlongRouteParameters",
+		"includePureServiceAreaBusinesses", "includeFutureOpeningBusinesses",
 	},
 	"/v1/places:searchNearby": {
 		"languageCode", "regionCode", "includedTypes", "excludedTypes", "includedPrimaryTypes",
 		"excludedPrimaryTypes", "maxResultCount", "rankPreference", "locationRestriction", "routingParameters",
+		"includeFutureOpeningBusinesses",
 	},
 }
 
@@ -56,6 +58,33 @@ func fakeGooglePlaces(t *testing.T) *http.Client {
 		}
 		return reply(http.StatusOK, kinyaRamenResponse)
 	})}
+}
+
+func TestFakeGooglePlacesSearchFields(t *testing.T) {
+	client := fakeGooglePlaces(t)
+	for _, tt := range []struct {
+		endpoint string
+		field    string
+		want     int
+	}{
+		{"searchText", "includePureServiceAreaBusinesses", http.StatusOK},
+		{"searchText", "includeFutureOpeningBusinesses", http.StatusOK},
+		{"searchText", "strictTypeFilter", http.StatusBadRequest},
+		{"searchNearby", "includePureServiceAreaBusinesses", http.StatusBadRequest},
+		{"searchNearby", "includeFutureOpeningBusinesses", http.StatusOK},
+	} {
+		t.Run(tt.endpoint+"/"+tt.field, func(t *testing.T) {
+			body := strings.NewReader(`{"` + tt.field + `":true}`)
+			resp, err := client.Post("https://places.googleapis.com/v1/places:"+tt.endpoint, "application/json", body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = resp.Body.Close()
+			if resp.StatusCode != tt.want {
+				t.Fatalf("got status %d, want %d", resp.StatusCode, tt.want)
+			}
+		})
+	}
 }
 
 func TestSearchRequestsUseOnlyFieldsGoogleDocuments(t *testing.T) {
