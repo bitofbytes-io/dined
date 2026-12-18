@@ -95,6 +95,11 @@ func newBrowser(t *testing.T, timeout time.Duration) context.Context {
 	t.Cleanup(cancelAlloc)
 	browserCtx, cancelBrowser := chromedp.NewContext(allocCtx, chromedp.WithLogf(func(string, ...any) {}))
 	t.Cleanup(cancelBrowser)
+	// Let Chrome start under the allocator's own deadline. A cold start
+	// should not use up the time for navigating and exercising the page.
+	if err := chromedp.Do(browserCtx); err != nil {
+		t.Fatal(err)
+	}
 	browserCtx, cancelTimeout := context.WithTimeout(browserCtx, timeout)
 	t.Cleanup(cancelTimeout)
 	return browserCtx
@@ -153,14 +158,10 @@ func isExecutable(path string) bool {
 }
 
 func openSignedIn(base, token, path string) chromedp.Action[chromedp.Void] {
-	return chromedp.Func(func(ctx context.Context, target *chromedp.Target) error {
-		for _, step := range []chromedp.Action[chromedp.Void]{
-			enableNetwork(), chromedp.Navigate(base + "/health"), setSessionCookie(base, token), chromedp.Navigate(base + path),
-		} {
-			if _, err := step(ctx, target); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+	return chromedp.Steps(
+		enableNetwork(),
+		chromedp.Navigate(base+"/health"),
+		setSessionCookie(base, token),
+		chromedp.Navigate(base+path),
+	)
 }
