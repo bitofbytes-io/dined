@@ -3,12 +3,15 @@
 <main class="page-band order-page">
   {{with .Restaurant}}
   {{$fields := $.RestaurantFields}}
-  {{$stale := ne ($fields.Get "updated_at") .EditVersion}}
+  {{$legacy := not ($fields.Has "updated_at")}}
+  {{$stale := and (not $legacy) (ne ($fields.Get "updated_at") .EditVersion)}}
   {{if and .GooglePlaceID (not $stale)}}<form id="restaurant-google-refresh-form" method="post" action="/restaurants/{{.ID}}/google-refresh">{{with $.ReturnVisitID}}<input type="hidden" name="return_visit_id" value="{{.}}">{{end}}</form>{{end}}
   <form class="wide-ticket log-form order-pad console-pad" method="post" action="/restaurants/{{.ID}}">
-    <input type="hidden" name="updated_at" value="{{$fields.Get "updated_at"}}">
-    {{if $stale}}
-      <p role="alert">This draft may be out of date. <a href="/restaurants/{{.ID}}/edit{{with $.ReturnVisitID}}?return_visit_id={{.}}{{end}}" hx-boost="false" target="_blank" rel="noopener">Open the latest version in a new tab</a> to compare and reapply your changes.</p>
+    <input type="hidden" name="updated_at" value="{{if $legacy}}{{.EditVersion}}{{else}}{{$fields.Get "updated_at"}}{{end}}">
+    {{if or $legacy $stale}}
+      <p role="alert">{{if $legacy}}This older form could not check for earlier changes.{{else}}This draft may be out of date.{{end}}
+        <a href="/restaurants/{{.ID}}/edit{{with $.ReturnVisitID}}?return_visit_id={{.}}{{end}}" hx-boost="false" target="_blank" rel="noopener">Open the latest version in a new tab</a> to compare {{if $legacy}}before saving{{else}}and reapply your changes{{end}}.
+      </p>
     {{end}}
     <div class="section-head console-head">
       <div><h1>Edit Restaurant</h1>{{if .GooglePlaceID}}<p>Google place: {{str .GooglePlaceID}}</p>{{end}}</div>
