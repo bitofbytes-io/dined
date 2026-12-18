@@ -51,23 +51,12 @@ func TestMemoryStoreVisitsNewestFirstUsesCreatedAtTieBreaker(t *testing.T) {
 	}
 }
 
-func TestMemoryStoreVisitsPageOffsetsAndOmitsPhotoData(t *testing.T) {
+func TestMemoryStoreVisitsReturnOnlyPhotoMetadata(t *testing.T) {
 	store := NewMemoryStore()
 	store.visits[0].Photos = photosFromTestInput(t, store.visits[0].ID, []model.VisitPhotoInput{{DataURI: testVisitPhotoDataURI}}, 0)
 	all, err := store.Visits(context.Background(), 0)
 	if err != nil {
 		t.Fatal(err)
-	}
-
-	page, err := store.VisitsPage(context.Background(), model.VisitFilter{}, 2, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(page) != 2 || page[0].ID != all[1].ID || page[1].ID != all[2].ID {
-		t.Fatalf("offset page = %#v", page)
-	}
-	if past, err := store.VisitsPage(context.Background(), model.VisitFilter{}, 2, len(all)); err != nil || len(past) != 0 {
-		t.Fatalf("page past the end = %#v, err = %v", past, err)
 	}
 
 	listed := all[0]

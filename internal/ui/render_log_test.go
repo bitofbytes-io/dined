@@ -1,12 +1,14 @@
 package ui
 
 import (
+	"net/url"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/bitofbytes-io/dined/internal/apptime"
 	"github.com/bitofbytes-io/dined/internal/model"
+	"github.com/bitofbytes-io/dined/internal/places"
 	"github.com/google/uuid"
 )
 
@@ -25,12 +27,11 @@ func TestRenderDefaultsNowLocalToEasternTime(t *testing.T) {
 
 func TestRenderLogCarriesGoogleMetadataPrefill(t *testing.T) {
 	rendered := renderPage(t, "log", PageData{
-		PrefillPhone:            "919-555-0100",
-		PrefillWebsite:          "https://example.com",
-		PrefillGoogleRating:     "4.7",
-		PrefillGooglePriceLevel: "3",
-		PrefillLatitude:         "35.779600",
-		PrefillLongitude:        "-78.638200",
+		Draft: VisitForm{Place: url.Values{
+			"phone": {"919-555-0100"}, "website": {"https://example.com"},
+			"google_rating": {"4.7"}, "google_price_level": {"3"},
+			"latitude": {"35.779600"}, "longitude": {"-78.638200"},
+		}},
 	})
 	requireFragments(t, rendered,
 		`name="phone" value="919-555-0100"`,
@@ -43,9 +44,10 @@ func TestRenderLogCarriesGoogleMetadataPrefill(t *testing.T) {
 }
 
 func TestRenderLogIncludesMappedCategoryOptions(t *testing.T) {
-	for _, category := range []string{"Southern", "Korean", "Cuban"} {
+	requireFragments(t, renderPage(t, "log", PageData{}), ">Other</option>")
+	for _, category := range places.Categories() {
 		t.Run(category, func(t *testing.T) {
-			rendered := renderPage(t, "log", PageData{PrefillCategory: category})
+			rendered := renderPage(t, "log", PageData{Draft: VisitForm{Place: url.Values{"category": {category}}}})
 			requireFragments(t, rendered, `<option selected>`+category+`</option>`)
 		})
 	}
@@ -61,7 +63,7 @@ func TestRenderLogShowsRatingRequirementWhenNoRating(t *testing.T) {
 
 func TestRenderLogIncludesPhotoUploadAndPrefilledPhotos(t *testing.T) {
 	rendered := renderPage(t, "log", PageData{
-		PrefillPhotoDataURIs: []string{testPhotoDataURI},
+		Draft: VisitForm{PhotoDataURIs: []string{testPhotoDataURI}},
 	})
 	requireFragments(t, rendered,
 		`data-photo-uploader data-photo-limit="4" data-photo-max-bytes="512000"`,

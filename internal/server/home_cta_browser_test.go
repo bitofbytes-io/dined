@@ -177,11 +177,8 @@ func TestHomeRecentDinesFitInsideDesktopBoothScene(t *testing.T) {
 		RecentPosition string  `json:"recentPosition"`
 	}
 	err := chromedp.Do(browserCtx,
-		enableNetwork(),
 		chromedp.EmulateViewport(1440, 900),
-		chromedp.Navigate(server.URL+"/health"),
-		setSessionCookie(server.URL, token),
-		chromedp.Navigate(server.URL+"/"),
+		openSignedIn(server.URL, token, "/"),
 		chromedp.WaitVisible(css(`.booth-recent .visit-card`)),
 		evalInto(`(() => {
 			const scene = document.querySelector(".booth-scene").getBoundingClientRect();

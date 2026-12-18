@@ -32,12 +32,14 @@ func (s *Store) Visits(ctx context.Context, limit int) ([]model.Visit, error) {
 	return s.VisitsPage(ctx, model.VisitFilter{}, limit, 0)
 }
 
+const visitOrderSQL = " ORDER BY v.visited_at DESC, v.created_at DESC, v.id"
+
 // VisitsPage lists the visits that match filter, newest first. A limit of zero returns every
 // matching visit after offset. Photos carry metadata only; their image bytes are served by VisitPhoto.
 func (s *Store) VisitsPage(ctx context.Context, filter model.VisitFilter, limit, offset int) ([]model.Visit, error) {
 	where, args := visitFilterSQL(filter)
 	args = append(args, max(offset, 0))
-	query := visitSelectSQL() + where + fmt.Sprintf(` ORDER BY v.visited_at DESC, v.created_at DESC, v.id OFFSET $%d`, len(args))
+	query := visitSelectSQL() + where + visitOrderSQL + fmt.Sprintf(` OFFSET $%d`, len(args))
 	if limit > 0 {
 		args = append(args, limit)
 		query += fmt.Sprintf(` LIMIT $%d`, len(args))
@@ -74,9 +76,9 @@ func (s *Store) VisitFilterOptions(ctx context.Context) (model.VisitFilterOption
 		return options, err
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT DISTINCT EXTRACT(YEAR FROM visited_at AT TIME ZONE 'America/New_York')::int AS year
+		SELECT DISTINCT EXTRACT(YEAR FROM visited_at AT TIME ZONE $1::text)::int AS year
 		FROM dining_visits
-		ORDER BY year DESC`)
+		ORDER BY year DESC`, apptime.EasternLocation().String())
 	if err != nil {
 		return options, fmt.Errorf("list visit years: %w", err)
 	}
@@ -165,7 +167,7 @@ func (s *Store) VisitPosition(ctx context.Context, id uuid.UUID) (int, bool, err
 }
 
 func (s *Store) RestaurantVisits(ctx context.Context, restaurantID uuid.UUID) ([]model.Visit, error) {
-	rows, err := s.pool.Query(ctx, visitSelectSQL()+` WHERE v.restaurant_id = $1 ORDER BY v.visited_at DESC, v.created_at DESC`, restaurantID)
+	rows, err := s.pool.Query(ctx, visitSelectSQL()+` WHERE v.restaurant_id = $1`+visitOrderSQL, restaurantID)
 	if err != nil {
 		return nil, fmt.Errorf("list restaurant visits: %w", err)
 	}
@@ -178,7 +180,7 @@ func (s *Store) RestaurantVisitSummaries(ctx context.Context, restaurantIDs []uu
 	if len(restaurantIDs) == 0 {
 		return summaries, nil
 	}
-	rows, err := s.pool.Query(ctx, visitSelectSQL()+` WHERE v.restaurant_id = ANY($1) ORDER BY v.visited_at DESC, v.created_at DESC`, restaurantIDs)
+	rows, err := s.pool.Query(ctx, visitSelectSQL()+` WHERE v.restaurant_id = ANY($1)`+visitOrderSQL, restaurantIDs)
 	if err != nil {
 		return nil, fmt.Errorf("list restaurant visit summaries: %w", err)
 	}
@@ -320,4 +322,10 @@ func visitSelectSQL() string {
 		FROM dining_visits v
 		LEFT JOIN persons p ON p.id = v.picked_by_person_id
 		JOIN restaurants r ON r.id = v.restaurant_id`
+}
+
+func (s *Store) VisitBelongsToRestaurant(ctx context.Context, visitID, restaurantID uuid.UUID) (bool, error) {
+	var belongs bool
+	err := s.pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM dining_visits WHERE id=$1 AND restaurant_id=$2)", visitID, restaurantID).Scan(&belongs)
+	return belongs, err
 }

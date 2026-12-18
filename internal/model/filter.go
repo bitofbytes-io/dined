@@ -1,6 +1,12 @@
 package model
 
-import "github.com/google/uuid"
+import (
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/google/uuid"
+)
 
 // VisitFilter narrows a visit list. The zero value matches every visit, and
 // the filters that are set combine with AND.
@@ -29,4 +35,29 @@ type VisitFilterOptions struct {
 	Cities   []string
 	// Years are newest first.
 	Years []int
+}
+
+// FilterValues keeps one display spelling per case-insensitive city or cuisine.
+type FilterValues map[string]string
+
+func (values FilterValues) Add(raw *string) {
+	if raw == nil {
+		return
+	}
+	value := strings.TrimSpace(*raw)
+	if value == "" {
+		return
+	}
+	key := strings.ToLower(value)
+	if old, ok := values[key]; !ok || value < old {
+		values[key] = value
+	}
+}
+
+func (values FilterValues) Sorted() []string {
+	keys := slices.Sorted(maps.Keys(values))
+	for i, k := range keys {
+		keys[i] = values[k]
+	}
+	return keys
 }

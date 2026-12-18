@@ -2,6 +2,7 @@ package places
 
 import (
 	"math"
+	"slices"
 	"strings"
 )
 
@@ -53,43 +54,46 @@ func PriceLevelNumber(priceLevel string) int {
 // place that has shut down for good.
 const BusinessStatusClosedPermanently = "CLOSED_PERMANENTLY"
 
+// categories keeps the log menu and Google type mapping together.
+var categories = []struct {
+	name  string
+	types []string
+}{
+	{"American", []string{"american_restaurant"}},
+	{"Southern", []string{"soul_food_restaurant"}},
+	{"Mexican", []string{"mexican_restaurant"}},
+	{"Italian", []string{"italian_restaurant"}},
+	{"Pizza", []string{"pizza_restaurant"}},
+	{"Burgers", []string{"hamburger_restaurant"}},
+	{"Breakfast", []string{"breakfast_restaurant"}},
+	{"Chinese", []string{"chinese_restaurant"}},
+	{"Cuban", []string{"cuban_restaurant"}},
+	{"Japanese", []string{"japanese_restaurant"}},
+	{"Korean", []string{"korean_restaurant"}},
+	{"Thai", []string{"thai_restaurant"}},
+	{"Indian", []string{"indian_restaurant"}},
+	{"BBQ", []string{"barbecue_restaurant"}},
+	{"Seafood", []string{"seafood_restaurant"}},
+	{"Dessert", []string{"dessert_restaurant", "ice_cream_shop", "bakery"}},
+	{"Coffee", []string{"cafe", "coffee_shop"}},
+	{"Other", nil},
+}
+
+func Categories() []string {
+	names := make([]string, len(categories))
+	for i, c := range categories {
+		names[i] = c.name
+	}
+	return names
+}
+
 func Category(place Place) string {
+	// Google lists the most relevant type first.
 	for _, typ := range place.Types {
-		switch typ {
-		case "soul_food_restaurant":
-			return "Southern"
-		case "american_restaurant":
-			return "American"
-		case "mexican_restaurant":
-			return "Mexican"
-		case "italian_restaurant":
-			return "Italian"
-		case "pizza_restaurant":
-			return "Pizza"
-		case "hamburger_restaurant":
-			return "Burgers"
-		case "breakfast_restaurant":
-			return "Breakfast"
-		case "chinese_restaurant":
-			return "Chinese"
-		case "cuban_restaurant":
-			return "Cuban"
-		case "japanese_restaurant":
-			return "Japanese"
-		case "korean_restaurant":
-			return "Korean"
-		case "thai_restaurant":
-			return "Thai"
-		case "indian_restaurant":
-			return "Indian"
-		case "barbecue_restaurant":
-			return "BBQ"
-		case "seafood_restaurant":
-			return "Seafood"
-		case "dessert_restaurant", "ice_cream_shop", "bakery":
-			return "Dessert"
-		case "cafe", "coffee_shop":
-			return "Coffee"
+		for _, c := range categories {
+			if slices.Contains(c.types, typ) {
+				return c.name
+			}
 		}
 	}
 	return ""

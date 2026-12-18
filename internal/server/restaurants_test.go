@@ -4,10 +4,12 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/bitofbytes-io/dined/internal/model"
 	"github.com/bitofbytes-io/dined/internal/repository"
+	"github.com/bitofbytes-io/dined/internal/testutil"
 )
 
 func TestRouterDeletesUnvisitedRestaurantAndPreservesSearch(t *testing.T) {
@@ -94,5 +96,26 @@ func TestRouterRestaurantEditReturnNavigation(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestRestaurantEditKeepsRejectedDraft(t *testing.T) {
+	store := repository.NewMemoryStore()
+	router, token := newAuthenticatedTestRouter(t, store)
+	r := findRestaurant(t, store, "Hank")
+	form := url.Values{"restaurant_name": {"Edited Diner"}, "address": {"New address"}, "google_rating": {"6"}, "closed": {"true"}, "google_place_id": {"forged"}}
+	body := postForm(router, token, "/restaurants/"+r.ID.String(), form).Body.String()
+	testutil.CheckFields(t, testutil.Form(t, body, "/restaurants/"+r.ID.String()), map[string]string{
+		"restaurant_name": "Edited Diner", "address": "New address", "google_rating": "6", "closed": "true", "city": "",
+	})
+	if !strings.Contains(body, "rating from Google must be between 0 and 5") || !strings.Contains(body, "demo-hanks") {
+		t.Error("missing error or saved Google identity")
+	}
+	if strings.Contains(body, "forged") {
+		t.Error("draft replaced place ID")
+	}
+	got, err := store.Restaurant(t.Context(), r.ID)
+	if err != nil || got.Name != r.Name || got.IsClosed() || *got.Address != *r.Address {
+		t.Fatalf("stored restaurant changed: %v %v", got, err)
 	}
 }

@@ -126,22 +126,8 @@ func (h *Handler) LogPage(w http.ResponseWriter, r *http.Request) {
 // overlayLogPlace puts a Google place's values (see ui.LogPlaceValues) in the
 // restaurant fields of a log form.
 func overlayLogPlace(data *ui.PageData, values url.Values) {
-	overlayLogRestaurant(data, values)
-	data.PrefillPriceLevel, _ = strconv.Atoi(values.Get("price_level"))
-}
-
-func overlayLogRestaurant(data *ui.PageData, values url.Values) {
-	data.PrefillName = values.Get("restaurant_name")
-	data.PrefillAddress = values.Get("address")
-	data.PrefillCity = values.Get("city")
-	data.PrefillLatitude = values.Get("latitude")
-	data.PrefillLongitude = values.Get("longitude")
-	data.PrefillPhone = values.Get("phone")
-	data.PrefillWebsite = values.Get("website")
-	data.PrefillPlaceID = values.Get("google_place_id")
-	data.PrefillGoogleRating = values.Get("google_rating")
-	data.PrefillGooglePriceLevel = values.Get("google_price_level")
-	data.PrefillCategory = values.Get("category")
+	data.Draft.Place = ui.PlaceFields(values, false)
+	data.Draft.PriceLevel, _ = strconv.Atoi(values.Get("price_level"))
 }
 
 // LogLookup is "Find on Google" on the log form. The form is posted whole, so
@@ -158,12 +144,12 @@ func (h *Handler) LogLookup(w http.ResponseWriter, r *http.Request) {
 		h.error(w, "log lookup", err)
 		return
 	}
-	overlayLogPostForm(&data, r)
+	overlayVisitPostForm(&data, r)
 	chosen := r.URL.Query()
 	switch {
 	case chosen.Get("google_place_id") != "":
 		overlayLogPlace(&data, chosen)
-		data.PrefillRestaurantID = ""
+		data.Draft.Place.Del("restaurant_id")
 	case !withinLimit:
 		data.PlaceQuery, data.PlaceNear, data.MapsLink = typed.Query, typed.Near, typed.Link
 		data.Error = placeSearchTooLongMessage
@@ -182,7 +168,7 @@ func (h *Handler) addLogLookup(data *ui.PageData, r *http.Request, search placeS
 	found, fromLink, message := h.findGooglePlaces(r.Context(), search)
 	if fromLink && len(found) == 1 {
 		overlayLogPlace(data, ui.LogPlaceValues(found[0]))
-		data.PrefillRestaurantID = ""
+		data.Draft.Place.Del("restaurant_id")
 		return
 	}
 	data.PlaceQuery, data.PlaceNear, data.MapsLink = search.Query, search.Near, search.Link
@@ -196,16 +182,12 @@ func (h *Handler) CreateVisit(w http.ResponseWriter, r *http.Request) {
 	}
 	uploadResult := metrics.ResultFailure
 	defer countPhotoUploads(r, &uploadResult)
-	input, err := parseVisitForm(r.Form, r.PostForm)
+	input, err := prepareVisitForm(r)
 	if errors.Is(err, errInvalidPicker) {
 		http.Error(w, invalidPickerMessage, http.StatusBadRequest)
 		return
 	}
 	if err != nil {
-		h.renderLogError(w, r, err.Error())
-		return
-	}
-	if input, err = input.Prepare(r.Context()); err != nil {
 		h.renderLogError(w, r, err.Error())
 		return
 	}
@@ -218,6 +200,10 @@ func (h *Handler) CreateVisit(w http.ResponseWriter, r *http.Request) {
 	visitID, err := h.store.CreateVisit(r.Context(), input)
 	if errors.Is(err, model.ErrUnknownPicker) {
 		http.Error(w, invalidPickerMessage, http.StatusBadRequest)
+		return
+	}
+	if errors.Is(err, model.ErrAmbiguousRestaurant) {
+		h.renderLogError(w, r, "Several restaurants match this name and address. Select a Google result or enter the Google Place ID.")
 		return
 	}
 	var placeConflict *model.PlaceConflictError
@@ -266,16 +252,12 @@ func (h *Handler) UpdateVisit(w http.ResponseWriter, r *http.Request) {
 	}
 	uploadResult := metrics.ResultFailure
 	defer countPhotoUploads(r, &uploadResult)
-	input, err := parseVisitForm(r.Form, r.PostForm)
+	input, err := prepareVisitForm(r)
 	if errors.Is(err, errInvalidPicker) {
 		http.Error(w, invalidPickerMessage, http.StatusBadRequest)
 		return
 	}
 	if err != nil {
-		h.renderVisitEditError(w, r, id, err.Error())
-		return
-	}
-	if input, err = input.Prepare(r.Context()); err != nil {
 		h.renderVisitEditError(w, r, id, err.Error())
 		return
 	}
@@ -326,13 +308,12 @@ func (h *Handler) logData(r *http.Request) (ui.PageData, error) {
 		return ui.PageData{}, err
 	}
 	data := ui.PageData{
-		Title:               "Log a Dine",
-		People:              people,
-		Tags:                tags,
-		Restaurants:         restaurants,
-		PrefillPickerID:     ui.EverybodyPickerValue,
-		PrefillRestaurantID: r.URL.Query().Get("restaurant_id"),
-		PlacesConfigured:    h.placesConfigured(),
+		Title:            "Log a Dine",
+		People:           people,
+		Tags:             tags,
+		Restaurants:      restaurants,
+		Draft:            ui.VisitForm{PickerID: ui.EverybodyPickerValue},
+		PlacesConfigured: h.placesConfigured(),
 	}
 	overlayLogPlace(&data, r.URL.Query())
 	return data, h.addWantToTryLogPrefill(r, &data)
@@ -367,39 +348,37 @@ func (h *Handler) renderLogError(w http.ResponseWriter, r *http.Request, message
 		h.error(w, "log error data", err)
 		return
 	}
-	overlayLogPostForm(&data, r)
+	overlayVisitPostForm(&data, r)
 	data.Error = message
 	h.render(w, "log", r, data)
 }
 
-func overlayLogPostForm(data *ui.PageData, r *http.Request) {
-	data.PrefillRestaurantID = r.FormValue("restaurant_id")
-	overlayLogRestaurant(data, r.Form)
-	data.NowLocal = r.FormValue("visited_at")
-	data.PrefillPickerID = r.FormValue("picker_id")
-	if strings.TrimSpace(data.PrefillPickerID) == "" {
-		data.PrefillPickerID = ui.EverybodyPickerValue
+func overlayVisitPostForm(data *ui.PageData, r *http.Request) {
+	draft := ui.VisitForm{
+		Submitted:     true,
+		Place:         ui.PlaceFields(r.Form, false),
+		VisitedAt:     r.FormValue("visited_at"),
+		PickerID:      r.FormValue("picker_id"),
+		Notes:         r.FormValue("notes"),
+		NewTag:        r.FormValue("new_tag"),
+		IsChain:       r.FormValue("is_chain") == "true",
+		Ratings:       map[string]string{},
+		TagIDs:        map[string]bool{},
+		PhotoDataURIs: r.PostForm["photo_data_uri"],
 	}
-	data.PrefillNotes = r.FormValue("notes")
-	data.PrefillNewTag = r.FormValue("new_tag")
-	data.PrefillIsChain = r.FormValue("is_chain") == "true"
-	if priceLevel, err := strconv.Atoi(r.FormValue("price_level")); err == nil {
-		data.PrefillPriceLevel = priceLevel
+	if strings.TrimSpace(draft.PickerID) == "" {
+		draft.PickerID = ui.EverybodyPickerValue
 	}
-
-	data.PrefillRatings = map[string]string{}
+	draft.PriceLevel, _ = strconv.Atoi(r.FormValue("price_level"))
 	for key, values := range r.PostForm {
-		if len(values) == 0 || !strings.HasPrefix(key, "rating_") {
-			continue
+		if id, ok := strings.CutPrefix(key, ratingFieldPrefix); ok && len(values) > 0 {
+			draft.Ratings[id] = values[0]
 		}
-		data.PrefillRatings[strings.TrimPrefix(key, "rating_")] = values[0]
 	}
-
-	data.PrefillTagIDs = map[string]bool{}
 	for _, tagID := range r.PostForm["tag_id"] {
-		data.PrefillTagIDs[tagID] = true
+		draft.TagIDs[tagID] = true
 	}
-	data.PrefillPhotoDataURIs = append([]string(nil), r.PostForm["photo_data_uri"]...)
+	data.Draft = draft
 }
 
 func (h *Handler) visitEditData(r *http.Request, id uuid.UUID) (ui.PageData, error) {
@@ -438,20 +417,16 @@ func (h *Handler) renderVisitEditError(w http.ResponseWriter, r *http.Request, i
 
 // overlayVisitEditPostForm keeps the user's submitted edits, including photo changes, after a failed save.
 func overlayVisitEditPostForm(data *ui.PageData, r *http.Request) {
-	overlayLogPostForm(data, r)
-	data.PrefillFromPost = true
+	overlayVisitPostForm(data, r)
 
 	existing := map[string]model.VisitPhoto{}
 	for _, photo := range data.Visit.Photos {
 		existing[photo.ID.String()] = photo
 	}
-	visit := *data.Visit
-	visit.Photos = nil
 	for _, id := range r.PostForm["keep_photo_id"] {
 		if photo, ok := existing[id]; ok {
-			visit.Photos = append(visit.Photos, photo)
+			data.Draft.Photos = append(data.Draft.Photos, photo)
 			delete(existing, id)
 		}
 	}
-	data.Visit = &visit
 }

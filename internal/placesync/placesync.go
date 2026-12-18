@@ -69,9 +69,6 @@ func SuggestsClosure(place places.Place) bool {
 }
 
 func applyPlaceDetails(input model.VisitInput, place places.Place) model.VisitInput {
-	if strings.TrimSpace(input.GooglePlaceID) == "" {
-		input.GooglePlaceID = place.ID
-	}
 	if strings.TrimSpace(input.RestaurantName) == "" {
 		input.RestaurantName = strings.TrimSpace(place.DisplayName.Text)
 	}

@@ -21,7 +21,7 @@ func saveWantToTry(t *testing.T, store DinerStore, input model.WantToTryInput) u
 	if err != nil {
 		t.Fatalf("save want to try %+v: %v", input, err)
 	}
-	return *id
+	return id.ID
 }
 
 func wantToTryNames(t *testing.T, store DinerStore) []string {

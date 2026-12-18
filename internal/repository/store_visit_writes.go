@@ -26,7 +26,7 @@ func (s *Store) CreateVisit(ctx context.Context, input model.VisitInput) (*uuid.
 	if err := checkPicker(ctx, tx, input.PickerID); err != nil {
 		return nil, err
 	}
-	restaurantID, err := resolveRestaurant(ctx, tx, input)
+	restaurantID, err := s.resolveRestaurant(ctx, tx, input)
 	if err != nil {
 		return nil, err
 	}
@@ -41,7 +41,7 @@ func (s *Store) CreateVisit(ctx context.Context, input model.VisitInput) (*uuid.
 		return nil, fmt.Errorf("create visit: %w", err)
 	}
 
-	if err := replaceVisitRatingsAndTags(ctx, tx, visitID, input); err != nil {
+	if err := insertVisitRatingsAndTags(ctx, tx, visitID, input); err != nil {
 		return nil, err
 	}
 
@@ -79,12 +79,21 @@ func checkPicker(ctx context.Context, tx pgx.Tx, pickerID *uuid.UUID) error {
 // restaurant, else one matched by Google place ID, else one matched by name and
 // address, else a newly inserted one. A matched restaurant gains any details
 // it is missing from the input.
-func resolveRestaurant(ctx context.Context, tx pgx.Tx, input model.VisitInput) (uuid.UUID, error) {
+func (s *Store) resolveRestaurant(ctx context.Context, tx pgx.Tx, input model.VisitInput) (uuid.UUID, error) {
 	if input.RestaurantID != nil {
 		if err := checkChosenRestaurantPlace(ctx, tx, *input.RestaurantID, input.GooglePlaceID); err != nil {
 			return uuid.Nil, err
 		}
-		return *input.RestaurantID, fillRestaurantDetails(ctx, tx, *input.RestaurantID, withoutPlaceDetails(input))
+		id := *input.RestaurantID
+		err := fillRestaurantDetails(ctx, tx, id, withoutPlaceDetails(input))
+		if isPlaceUniqueViolation(err) {
+			// Release the connection before looking up the concurrent owner.
+			if rollbackErr := tx.Rollback(ctx); rollbackErr != nil {
+				return uuid.Nil, fmt.Errorf("rollback place link: %w", rollbackErr)
+			}
+			return uuid.Nil, s.placeOwnedConflict(ctx, id, strings.TrimSpace(input.GooglePlaceID))
+		}
+		return id, err
 	}
 
 	var id uuid.UUID
@@ -106,14 +115,21 @@ func resolveRestaurant(ctx context.Context, tx pgx.Tx, input model.VisitInput) (
 	}
 	if address != "" {
 		// Lock the match so another visit cannot link it to a different place before we fill it.
-		err := tx.QueryRow(ctx, `
+		rows, err := tx.Query(ctx, `
 			SELECT id
 			FROM restaurants
 			WHERE lower(name) = lower($1)
 			  AND lower(coalesce(address, '')) = lower($2)
 			  AND ($3::text IS NULL OR google_place_id IS NULL OR google_place_id = $3)
-			ORDER BY created_at
-			LIMIT 1 FOR UPDATE`, name, address, placeID).Scan(&id)
+			ORDER BY created_at, id
+			LIMIT 2 FOR UPDATE`, name, address, placeID)
+		if err != nil {
+			return uuid.Nil, fmt.Errorf("find restaurant by name and address: %w", err)
+		}
+		id, err = pgx.CollectExactlyOneRow(rows, pgx.RowTo[uuid.UUID])
+		if errors.Is(err, pgx.ErrTooManyRows) {
+			return uuid.Nil, model.ErrAmbiguousRestaurant
+		}
 		if err == nil {
 			return id, fillRestaurantDetails(ctx, tx, id, input)
 		}
@@ -249,9 +265,9 @@ func fillRestaurantDetails(ctx context.Context, tx pgx.Tx, id uuid.UUID, input m
 	return nil
 }
 
-// replaceVisitRatingsAndTags writes the input's ratings and tags (creating
+// insertVisitRatingsAndTags writes the input's ratings and tags (creating
 // NewTag if needed) as the visit's complete set.
-func replaceVisitRatingsAndTags(ctx context.Context, tx pgx.Tx, visitID uuid.UUID, input model.VisitInput) error {
+func insertVisitRatingsAndTags(ctx context.Context, tx pgx.Tx, visitID uuid.UUID, input model.VisitInput) error {
 	tagIDs := append([]uuid.UUID(nil), input.TagIDs...)
 	if name := strings.TrimSpace(input.NewTag); name != "" {
 		var tagID uuid.UUID
@@ -266,9 +282,6 @@ func replaceVisitRatingsAndTags(ctx context.Context, tx pgx.Tx, visitID uuid.UUI
 		tagIDs = append(tagIDs, tagID)
 	}
 
-	if _, err := tx.Exec(ctx, `DELETE FROM visit_participant_ratings WHERE visit_id = $1`, visitID); err != nil {
-		return fmt.Errorf("clear visit ratings: %w", err)
-	}
 	for personID, score := range input.Ratings {
 		_, err := tx.Exec(ctx, `
 			INSERT INTO visit_participant_ratings (visit_id, person_id, rating)
@@ -278,9 +291,6 @@ func replaceVisitRatingsAndTags(ctx context.Context, tx pgx.Tx, visitID uuid.UUI
 		}
 	}
 
-	if _, err := tx.Exec(ctx, `DELETE FROM visit_tags WHERE visit_id = $1`, visitID); err != nil {
-		return fmt.Errorf("clear visit tags: %w", err)
-	}
 	for _, tagID := range tagIDs {
 		_, err := tx.Exec(ctx, `
 			INSERT INTO visit_tags (visit_id, tag_id)
@@ -335,7 +345,13 @@ func (s *Store) UpdateVisit(ctx context.Context, id uuid.UUID, input model.Visit
 		return pgx.ErrNoRows
 	}
 
-	if err := replaceVisitRatingsAndTags(ctx, tx, id, input); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM visit_participant_ratings WHERE visit_id = $1`, id); err != nil {
+		return fmt.Errorf("clear visit ratings: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM visit_tags WHERE visit_id = $1`, id); err != nil {
+		return fmt.Errorf("clear visit tags: %w", err)
+	}
+	if err := insertVisitRatingsAndTags(ctx, tx, id, input); err != nil {
 		return err
 	}
 

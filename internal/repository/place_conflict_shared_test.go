@@ -165,10 +165,14 @@ func assertChosenRestaurantMatchingPlaceAccepted(t *testing.T, store DinerStore)
 	same := linkedInput
 	same.RestaurantID = &linked.ID
 	same.Category = "Other"
+	same.Address = " 1 Test Way "
 	same.GoogleMetadata = googleOwnedMetadata()
 	filled := createPlaceTestRestaurant(t, store, same)
 	if filled.ID != linked.ID || valueOrEmpty(filled.Category) != "Coffee" {
 		t.Fatalf("own place ID should preserve the restaurant and category: %#v", filled)
+	}
+	if valueOrEmpty(filled.Address) != "1 Test Way" {
+		t.Fatalf("linked restaurant should gain the trimmed address: %#v", filled)
 	}
 	assertRestaurantGoogleMetadata(t, filled, same.GoogleMetadata)
 
@@ -186,13 +190,20 @@ func assertChosenRestaurantMatchingPlaceAccepted(t *testing.T, store DinerStore)
 	link.GooglePlaceID = "place-new"
 	link.Category = "Diner"
 	link.City = "Cary"
+	link.Address = "9 Elm Street"
 	link.GoogleMetadata = googleOwnedMetadata()
 	got := createPlaceTestRestaurant(t, store, link)
 	if got.ID != unlinked.ID || got.Name != manual.RestaurantName || valueOrEmpty(got.Category) != manual.Category ||
 		valueOrEmpty(got.GooglePlaceID) != link.GooglePlaceID || valueOrEmpty(got.City) != link.City {
 		t.Fatalf("unowned place ID should link the chosen restaurant and fill only missing details: %#v", got)
 	}
+	if valueOrEmpty(got.Address) != link.Address {
+		t.Fatalf("newly linked restaurant should gain the missing address: %#v", got)
+	}
 	assertRestaurantGoogleMetadata(t, got, link.GoogleMetadata)
+	if restaurants, err := store.Restaurants(t.Context(), ""); err != nil || len(restaurants) != 2 {
+		t.Fatalf("restaurants = %v, err = %v, want only the two chosen restaurants", restaurantNames(restaurants), err)
+	}
 }
 
 // assertEditVisitIgnoresPlaceID edits a visit with another restaurant's place

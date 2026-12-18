@@ -36,7 +36,8 @@ func (s legacyPhotoStore) VisitPhoto(_ context.Context, id uuid.UUID, _ string) 
 func TestPhotoVariantsServeExactBytesAndCacheSemantics(t *testing.T) {
 	ctx := context.Background()
 	store := repository.NewMemoryStore()
-	original := testutil.JPEG(1280, 960, 3)
+	// Still downsample to 320px. Each legacy request decodes this JPEG again.
+	original := testutil.JPEG(400, 300, 3)
 	raw := testutil.URI(original)
 	_, thumbnail, err := model.PrepareVisitPhoto(ctx, raw)
 	if err != nil {

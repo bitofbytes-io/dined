@@ -15,10 +15,17 @@ import (
 	"github.com/google/uuid"
 )
 
-func (h *Handler) Restaurant(w http.ResponseWriter, r *http.Request) {
+func restaurantID(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
 		http.Error(w, "Invalid restaurant ID", http.StatusBadRequest)
+	}
+	return id, err == nil
+}
+
+func (h *Handler) Restaurant(w http.ResponseWriter, r *http.Request) {
+	id, ok := restaurantID(w, r)
+	if !ok {
 		return
 	}
 	restaurant, err := h.store.Restaurant(r.Context(), id)
@@ -41,14 +48,13 @@ func (h *Handler) Restaurant(w http.ResponseWriter, r *http.Request) {
 		Visits:         visits,
 		ReadOnlyVisits: true,
 	}
-	h.addWantToTrySheet(r, &data)
+	data.WantToTrySheet = !restaurant.IsClosed()
 	h.render(w, "restaurant", r, data)
 }
 
 func (h *Handler) EditRestaurantPage(w http.ResponseWriter, r *http.Request) {
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		http.Error(w, "Invalid restaurant ID", http.StatusBadRequest)
+	id, ok := restaurantID(w, r)
+	if !ok {
 		return
 	}
 	search, ok := readPlaceSearch(w, r)
@@ -71,9 +77,8 @@ func (h *Handler) EditRestaurantPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) DeleteRestaurant(w http.ResponseWriter, r *http.Request) {
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		http.Error(w, "Invalid restaurant ID", http.StatusBadRequest)
+	id, ok := restaurantID(w, r)
+	if !ok {
 		return
 	}
 	deleted, err := h.store.DeleteRestaurantIfUnvisited(r.Context(), id)
@@ -90,9 +95,8 @@ func (h *Handler) DeleteRestaurant(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) UpdateRestaurant(w http.ResponseWriter, r *http.Request) {
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		http.Error(w, "Invalid restaurant ID", http.StatusBadRequest)
+	id, ok := restaurantID(w, r)
+	if !ok {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
@@ -106,12 +110,12 @@ func (h *Handler) UpdateRestaurant(w http.ResponseWriter, r *http.Request) {
 	}
 	input, err := h.restaurantInput(r)
 	if err != nil {
-		h.renderRestaurantEditError(w, r, id, err.Error())
+		h.renderRestaurantEditError(w, r, id, r.Form, err.Error())
 		return
 	}
 	if err := h.store.UpdateRestaurant(r.Context(), id, input); err != nil {
 		slog.Error("update restaurant", "restaurant_id", id, "error", err)
-		h.renderRestaurantEditError(w, r, id, "Could not save this restaurant. Please try again.")
+		h.renderRestaurantEditError(w, r, id, r.Form, "Could not save this restaurant. Please try again.")
 		return
 	}
 	slog.Info("restaurant updated", "restaurant_id", id, "is_chain", input.IsChain, "closed", input.Closed)
@@ -123,9 +127,8 @@ func (h *Handler) UpdateRestaurant(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) ToggleChain(w http.ResponseWriter, r *http.Request) {
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		http.Error(w, "Invalid restaurant ID", http.StatusBadRequest)
+	id, ok := restaurantID(w, r)
+	if !ok {
 		return
 	}
 	isChain := r.FormValue("is_chain") == "true"
@@ -138,9 +141,8 @@ func (h *Handler) ToggleChain(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) RefreshRestaurantGoogle(w http.ResponseWriter, r *http.Request) {
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		http.Error(w, "Invalid restaurant ID", http.StatusBadRequest)
+	id, ok := restaurantID(w, r)
+	if !ok {
 		return
 	}
 	restaurant, err := h.store.Restaurant(r.Context(), id)
@@ -190,9 +192,8 @@ func (h *Handler) RefreshRestaurantGoogle(w http.ResponseWriter, r *http.Request
 // LinkRestaurantGoogle links a restaurant that has no Google place to the one
 // chosen on its edit page, taking the place's details as Google has them.
 func (h *Handler) LinkRestaurantGoogle(w http.ResponseWriter, r *http.Request) {
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		http.Error(w, "Invalid restaurant ID", http.StatusBadRequest)
+	id, ok := restaurantID(w, r)
+	if !ok {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
@@ -246,7 +247,7 @@ func (h *Handler) LinkRestaurantGoogle(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.As(err, &conflict) && conflict.Owner != "":
 		slog.Warn("restaurant google link place conflict", "restaurant_id", id, "place_id", placeID, "error", err)
-		h.renderRestaurantEditError(w, r, id, "That Google place is already saved as "+conflict.Owner+".")
+		h.renderRestaurantEditError(w, r, id, nil, "That Google place is already saved as "+conflict.Owner+".")
 		return
 	case errors.As(err, &conflict):
 		redirectRestaurantGoogleRefresh(w, r, id, "already-linked", returnVisitID)
@@ -351,11 +352,7 @@ func (h *Handler) restaurantEditData(r *http.Request, id uuid.UUID) (ui.PageData
 }
 
 func (h *Handler) restaurantReturnVisitID(r *http.Request, restaurantID uuid.UUID) (string, error) {
-	return h.validRestaurantReturnVisitID(r, restaurantID, r.FormValue("return_visit_id"))
-}
-
-func (h *Handler) validRestaurantReturnVisitID(r *http.Request, restaurantID uuid.UUID, value string) (string, error) {
-	value = strings.TrimSpace(value)
+	value := strings.TrimSpace(r.FormValue("return_visit_id"))
 	if value == "" {
 		return "", nil
 	}
@@ -363,17 +360,17 @@ func (h *Handler) validRestaurantReturnVisitID(r *http.Request, restaurantID uui
 	if err != nil {
 		return "", nil
 	}
-	visit, err := h.store.Visit(r.Context(), visitID)
+	belongs, err := h.store.VisitBelongsToRestaurant(r.Context(), visitID, restaurantID)
 	if err != nil {
 		return "", err
 	}
-	if visit == nil || visit.Restaurant.ID != restaurantID {
+	if !belongs {
 		return "", nil
 	}
 	return visitID.String(), nil
 }
 
-func (h *Handler) renderRestaurantEditError(w http.ResponseWriter, r *http.Request, id uuid.UUID, message string) {
+func (h *Handler) renderRestaurantEditError(w http.ResponseWriter, r *http.Request, id uuid.UUID, draft url.Values, message string) {
 	data, err := h.restaurantEditData(r, id)
 	if err != nil {
 		h.error(w, "restaurant edit error data", err)
@@ -383,6 +380,7 @@ func (h *Handler) renderRestaurantEditError(w http.ResponseWriter, r *http.Reque
 		http.NotFound(w, r)
 		return
 	}
+	data.RestaurantDraft = draft
 	data.Error = message
 	h.render(w, "restaurant-edit", r, data)
 }

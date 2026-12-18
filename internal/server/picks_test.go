@@ -9,6 +9,7 @@ import (
 
 	"github.com/bitofbytes-io/dined/internal/model"
 	"github.com/bitofbytes-io/dined/internal/repository"
+	"github.com/bitofbytes-io/dined/internal/testutil"
 	"github.com/google/uuid"
 )
 
@@ -31,21 +32,28 @@ func TestRouterLogPageDefaultsPickerToEverybody(t *testing.T) {
 	router, token := newAuthenticatedTestRouter(t, store)
 	rec := getWithSession(router, token, "/log")
 	body := rec.Body.String()
-	_, rest, found := strings.Cut(body, `<fieldset class="picker-field">`)
-	picker, _, _ := strings.Cut(rest, "</fieldset>")
-	if rec.Code != http.StatusOK || !found || !strings.Contains(picker, `name="picker_id" value="everybody" checked`) ||
-		!strings.Contains(picker, `>Everybody</span>`) || strings.Count(picker, " checked") != 1 {
-		t.Fatalf("status %d, want only Everybody checked:\n%s", rec.Code, body)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("log status: %d", rec.Code)
 	}
-	if strings.Count(picker, `type="radio" name="picker_id"`) != len(people)+1 {
-		t.Fatalf("log should offer Everybody and each person:\n%s", picker)
+	form := testutil.Form(t, body, "/visits")
+	testutil.CheckFields(t, form, map[string]string{"picker_id": "everybody"})
+	labels := map[string]string{"everybody": "Everybody"}
+	for _, p := range people {
+		labels[p.ID.String()] = p.Name
 	}
-	for _, person := range people {
-		_, afterID, found := strings.Cut(picker, `name="picker_id" value="`+person.ID.String()+`"`)
-		label, _, closed := strings.Cut(afterID, "</label>")
-		if !found || !closed || !strings.Contains(label, ">"+person.Name+"</span>") {
-			t.Fatalf("want picker %s labeled %q:\n%s", person.ID, person.Name, picker)
+	for input := range form.Descendants() {
+		if testutil.Attr(input, "name") != "picker_id" {
+			continue
 		}
+		id := testutil.Attr(input, "value")
+		want, ok := labels[id]
+		if !ok || testutil.Attr(input, "type") != "radio" || input.Parent.Data != "label" || testutil.Text(input.Parent) != want {
+			t.Errorf("unexpected picker %s with label %q", id, testutil.Text(input.Parent))
+		}
+		delete(labels, id)
+	}
+	if len(labels) != 0 {
+		t.Errorf("missing pickers %v", labels)
 	}
 }
 

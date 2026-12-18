@@ -2,6 +2,7 @@
 {{template "top" .}}
 <main class="page-band order-page">
   {{with .Restaurant}}
+  {{$fields := $.RestaurantFields}}
   {{if .GooglePlaceID}}<form id="restaurant-google-refresh-form" method="post" action="/restaurants/{{.ID}}/google-refresh">{{with $.ReturnVisitID}}<input type="hidden" name="return_visit_id" value="{{.}}">{{end}}</form>{{end}}
   <form class="wide-ticket log-form order-pad console-pad" method="post" action="/restaurants/{{.ID}}">
     <div class="section-head console-head">
@@ -11,19 +12,19 @@
     {{with $.ReturnVisitID}}<input type="hidden" name="return_visit_id" value="{{.}}">{{end}}
     <section class="form-section restaurant-console">
       <div class="form-grid restaurant-edit-grid">
-        <label>Restaurant<input name="restaurant_name" value="{{.Name}}" required></label>
-        <label>Category<input name="category" placeholder="American, Southern, Sushi..." value="{{str .Category}}"></label>
-        <label>Address<input name="address" placeholder="Optional" value="{{str .Address}}"></label>
-        <label>City<input name="city" placeholder="Optional" value="{{str .City}}"></label>
-        <label>Phone<input name="phone" placeholder="Optional" value="{{str .Phone}}"></label>
-        <label>Website<input name="website" type="url" placeholder="https://example.com" value="{{str .Website}}"></label>
-        <label>Google Rating<input name="google_rating" type="number" min="0" max="5" step="0.1" inputmode="decimal" placeholder="0-5" value="{{floatInput .GoogleRating}}"></label>
-        <label>Google Price<select name="google_price_level"><option></option><option value="1" {{if eq (intValue .GooglePriceLevel) 1}}selected{{end}}>$</option><option value="2" {{if eq (intValue .GooglePriceLevel) 2}}selected{{end}}>$$</option><option value="3" {{if eq (intValue .GooglePriceLevel) 3}}selected{{end}}>$$$</option><option value="4" {{if eq (intValue .GooglePriceLevel) 4}}selected{{end}}>$$$$</option></select></label>
+        <label>Restaurant<input name="restaurant_name" value="{{$fields.Get "restaurant_name"}}" required></label>
+        <label>Category<input name="category" placeholder="American, Southern, Sushi..." value="{{$fields.Get "category"}}"></label>
+        <label>Address<input name="address" placeholder="Optional" value="{{$fields.Get "address"}}"></label>
+        <label>City<input name="city" placeholder="Optional" value="{{$fields.Get "city"}}"></label>
+        <label>Phone<input name="phone" placeholder="Optional" value="{{$fields.Get "phone"}}"></label>
+        <label>Website<input name="website" type="url" placeholder="https://example.com" value="{{$fields.Get "website"}}"></label>
+        <label>Google Rating<input name="google_rating" type="number" min="0" max="5" step="0.1" inputmode="decimal" placeholder="0-5" value="{{$fields.Get "google_rating"}}"></label>
+        <label>Google Price<select name="google_price_level"><option></option><option value="1" {{if eq ($fields.Get "google_price_level") "1"}}selected{{end}}>$</option><option value="2" {{if eq ($fields.Get "google_price_level") "2"}}selected{{end}}>$$</option><option value="3" {{if eq ($fields.Get "google_price_level") "3"}}selected{{end}}>$$$</option><option value="4" {{if eq ($fields.Get "google_price_level") "4"}}selected{{end}}>$$$$</option></select></label>
       </div>
     </section>
     <div class="form-actions console-actions">
       <div>{{with $.ReturnVisitID}}<a class="secondary-button" href="/visits/{{.}}/edit">Return to Edit Dine</a>{{end}}</div>
-      <div class="section-actions"><label class="inline-check"><input type="checkbox" name="is_chain" value="true" {{if .IsChain}}checked{{end}}> Mark as chain</label><label class="inline-check"><input type="checkbox" name="closed" value="true" {{if .ClosedAt}}checked{{end}}> Permanently closed{{with .ClosedAt}} since {{calendarDate .}}{{end}}</label>{{if .GooglePlaceID}}<button class="secondary-button" type="submit" form="restaurant-google-refresh-form">Refresh Google Info</button>{{end}}<button class="primary-button">Save Restaurant</button></div>
+      <div class="section-actions"><label class="inline-check"><input type="checkbox" name="is_chain" value="true" {{if eq ($fields.Get "is_chain") "true"}}checked{{end}}> Mark as chain</label><label class="inline-check"><input type="checkbox" name="closed" value="true" {{if eq ($fields.Get "closed") "true"}}checked{{end}}> Permanently closed{{with .ClosedAt}} since {{calendarDate .}}{{end}}</label>{{if .GooglePlaceID}}<button class="secondary-button" type="submit" form="restaurant-google-refresh-form">Refresh Google Info</button>{{end}}<button class="primary-button">Save Restaurant</button></div>
     </div>
   </form>
   {{if not .HasGooglePlace}}

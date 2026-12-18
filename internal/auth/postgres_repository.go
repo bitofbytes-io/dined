@@ -10,6 +10,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+const userColumns = `u.id, u.email, u.name, u.avatar_url, u.oauth_provider, u.oauth_provider_id, u.created_at, u.updated_at, u.last_login_at`
+
 type PostgresRepository struct {
 	pool *pgxpool.Pool
 }
@@ -20,16 +22,16 @@ func NewPostgresRepository(pool *pgxpool.Pool) *PostgresRepository {
 
 func (r *PostgresRepository) FindUserByOAuth(ctx context.Context, provider, providerID string) (*User, error) {
 	row := r.pool.QueryRow(ctx, `
-		SELECT id, email, name, avatar_url, oauth_provider, oauth_provider_id, created_at, updated_at, last_login_at
-		FROM users
+		SELECT `+userColumns+`
+		FROM users u
 		WHERE oauth_provider = $1 AND oauth_provider_id = $2`, provider, providerID)
 	return scanUser(row)
 }
 
 func (r *PostgresRepository) FindUserByEmail(ctx context.Context, email string) (*User, error) {
 	row := r.pool.QueryRow(ctx, `
-		SELECT id, email, name, avatar_url, oauth_provider, oauth_provider_id, created_at, updated_at, last_login_at
-		FROM users
+		SELECT `+userColumns+`
+		FROM users u
 		WHERE email = $1`, email)
 	return scanUser(row)
 }
@@ -79,31 +81,15 @@ func (r *PostgresRepository) FindSessionByTokenHash(ctx context.Context, tokenHa
 	row := r.pool.QueryRow(ctx, `
 		SELECT
 			s.id, s.user_id, s.expires_at, s.created_at, s.user_agent, s.ip_address,
-			u.id, u.email, u.name, u.avatar_url, u.oauth_provider, u.oauth_provider_id,
-			u.created_at, u.updated_at, u.last_login_at
+			`+userColumns+`
 		FROM user_sessions s
 		JOIN users u ON s.user_id = u.id
 		WHERE s.session_token_hash = $1`, tokenHash)
 
 	var session Session
 	var user User
-	err := row.Scan(
-		&session.ID,
-		&session.UserID,
-		&session.ExpiresAt,
-		&session.CreatedAt,
-		&session.UserAgent,
-		&session.IPAddress,
-		&user.ID,
-		&user.Email,
-		&user.Name,
-		&user.AvatarURL,
-		&user.OAuthProvider,
-		&user.OAuthProviderID,
-		&user.CreatedAt,
-		&user.UpdatedAt,
-		&user.LastLoginAt,
-	)
+	dest := []any{&session.ID, &session.UserID, &session.ExpiresAt, &session.CreatedAt, &session.UserAgent, &session.IPAddress}
+	err := row.Scan(append(dest, userDest(&user)...)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil, nil
 	}
@@ -132,17 +118,7 @@ type scanner interface {
 
 func scanUser(row scanner) (*User, error) {
 	var user User
-	err := row.Scan(
-		&user.ID,
-		&user.Email,
-		&user.Name,
-		&user.AvatarURL,
-		&user.OAuthProvider,
-		&user.OAuthProviderID,
-		&user.CreatedAt,
-		&user.UpdatedAt,
-		&user.LastLoginAt,
-	)
+	err := row.Scan(userDest(&user)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -150,4 +126,8 @@ func scanUser(row scanner) (*User, error) {
 		return nil, err
 	}
 	return &user, nil
+}
+
+func userDest(u *User) []any {
+	return []any{&u.ID, &u.Email, &u.Name, &u.AvatarURL, &u.OAuthProvider, &u.OAuthProviderID, &u.CreatedAt, &u.UpdatedAt, &u.LastLoginAt}
 }

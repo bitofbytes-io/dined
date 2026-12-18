@@ -28,11 +28,8 @@ func searchRedirect(q, near string) string {
 }
 
 func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
-	q, ok := boundedSearchParam(w, r.URL.Query().Get("q"), "query")
-	if !ok {
-		return
-	}
-	near, ok := boundedSearchParam(w, r.URL.Query().Get("near"), "near")
+	query := r.URL.Query()
+	q, near, ok := searchTerms(w, query.Get("q"), query.Get("near"))
 	if !ok {
 		return
 	}
@@ -54,24 +51,19 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	data := ui.PageData{Title: "Search", Query: q, LocationQuery: near, SearchResults: results, Places: found}
-	if len(found) > 0 {
-		h.addWantToTrySheet(r, &data)
-	}
+	data.WantToTrySheet = len(found) > 0
 	h.render(w, "search", r, data)
 }
 
 func (h *Handler) Nearby(w http.ResponseWriter, r *http.Request) {
 	var found []places.Place
 	var locationStatus string
-	q, ok := boundedSearchParam(w, r.URL.Query().Get("q"), "query")
+	query := r.URL.Query()
+	q, near, ok := searchTerms(w, query.Get("q"), query.Get("near"))
 	if !ok {
 		return
 	}
-	near, ok := boundedSearchParam(w, r.URL.Query().Get("near"), "near")
-	if !ok {
-		return
-	}
-	lat, lng, hasCoordinates, ok := coordinatesFromQuery(w, r)
+	lat, lng, hasCoordinates, ok := coordinatesFromQuery(w, query)
 	if !ok {
 		return
 	}
@@ -119,9 +111,7 @@ func (h *Handler) Nearby(w http.ResponseWriter, r *http.Request) {
 		data.OriginLatitude = lat
 		data.OriginLongitude = lng
 	}
-	if len(found) > 0 {
-		h.addWantToTrySheet(r, &data)
-	}
+	data.WantToTrySheet = len(found) > 0
 	h.render(w, "nearby", r, data)
 }
 
@@ -200,6 +190,15 @@ func nearbyTextQuery(query, near string) string {
 	}
 }
 
+func searchTerms(w http.ResponseWriter, query, near string) (string, string, bool) {
+	q, ok := boundedSearchParam(w, query, "query")
+	if !ok {
+		return "", "", false
+	}
+	area, ok := boundedSearchParam(w, near, "near")
+	return q, area, ok
+}
+
 func boundedSearchParam(w http.ResponseWriter, value string, label string) (string, bool) {
 	value = strings.TrimSpace(value)
 	if len(value) > maxPlacesQueryLength {
@@ -209,9 +208,9 @@ func boundedSearchParam(w http.ResponseWriter, value string, label string) (stri
 	return value, true
 }
 
-func coordinatesFromQuery(w http.ResponseWriter, r *http.Request) (float64, float64, bool, bool) {
-	latValue := strings.TrimSpace(r.URL.Query().Get("lat"))
-	lngValue := strings.TrimSpace(r.URL.Query().Get("lng"))
+func coordinatesFromQuery(w http.ResponseWriter, query url.Values) (float64, float64, bool, bool) {
+	latValue := strings.TrimSpace(query.Get("lat"))
+	lngValue := strings.TrimSpace(query.Get("lng"))
 	if latValue == "" && lngValue == "" {
 		return 0, 0, false, true
 	}

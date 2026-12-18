@@ -4,7 +4,6 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
-	"sort"
 	"strings"
 	"time"
 
@@ -21,9 +20,6 @@ const (
 	spinRestDays = 30
 	// spinTurnDays is how far back whose turn it is counts picks.
 	spinTurnDays = 90
-	// pastFavoriteMinAverage is the lowest average, over visits at least two
-	// people rated, that lists a place under "Haven't been in a while".
-	pastFavoriteMinAverage = 7.0
 	// pastFavoriteMonths is how long since the latest dine puts a favorite on
 	// that list.
 	pastFavoriteMonths = 6
@@ -50,17 +46,13 @@ func (h *Handler) Spinner(w http.ResponseWriter, r *http.Request) {
 		h.error(w, "spinner favorites", err)
 		return
 	}
-	past, err := h.store.PastFavorites(ctx, pastFavoriteMinAverage, now.AddDate(0, -pastFavoriteMonths, 0))
-	if err != nil {
-		h.error(w, "spinner past favorites", err)
-		return
-	}
+	past := model.PastFavorites(favorites, now.AddDate(0, -pastFavoriteMonths, 0))
 	choices := spinChoices(items, favorites)
 	query := r.URL.Query()
 	spin, matching := spinPage(choices, query.Get("from"))
 	spin.PastFavorites = past
 	spin.PastFavoriteMonths = pastFavoriteMonths
-	spin.PastFavoriteMinAverage = pastFavoriteMinAverage
+	spin.PastFavoriteMinAverage = spinMinAverage
 	if query.Get("spin") != "" && len(matching) > 0 {
 		last, _ := uuid.Parse(query.Get("last"))
 		pick := pickSpinChoice(matching, last, rand.IntN)
@@ -101,10 +93,10 @@ func spinChoices(items []model.WantToTryItem, favorites []model.RestedFavorite) 
 // choices the filter leaves. A filter that names no choice's cuisine or city,
 // say one saved from an older list, means Anywhere.
 func spinPage(choices []ui.SpinChoice, filter string) (ui.Spin, []ui.SpinChoice) {
-	cuisines, cities := map[string]string{}, map[string]string{}
+	cuisines, cities := model.FilterValues{}, model.FilterValues{}
 	for _, choice := range choices {
-		keepSpinValue(cuisines, choice.Restaurant.Category)
-		keepSpinValue(cities, choice.Restaurant.City)
+		cuisines.Add(choice.Restaurant.Category)
+		cities.Add(choice.Restaurant.City)
 	}
 	spin := ui.Spin{
 		Total:      len(choices),
@@ -126,28 +118,10 @@ func spinPage(choices []ui.SpinChoice, filter string) (ui.Spin, []ui.SpinChoice)
 	return spin, choices
 }
 
-// keepSpinValue records a trimmed cuisine or city under its lowercase key,
-// keeping one spelling per value as the /dines filters do.
-func keepSpinValue(values map[string]string, value *string) {
-	trimmed := strings.TrimSpace(valueOrEmpty(value))
-	if trimmed == "" {
-		return
-	}
-	key := strings.ToLower(trimmed)
-	if existing, ok := values[key]; !ok || trimmed < existing {
-		values[key] = trimmed
-	}
-}
-
-func spinOptions(values map[string]string, prefix string) []ui.SpinOption {
-	keys := make([]string, 0, len(values))
-	for key := range values {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	options := make([]ui.SpinOption, len(keys))
-	for i, key := range keys {
-		options[i] = ui.SpinOption{Value: prefix + values[key], Label: values[key]}
+func spinOptions(values model.FilterValues, prefix string) []ui.SpinOption {
+	options := make([]ui.SpinOption, 0, len(values))
+	for _, value := range values.Sorted() {
+		options = append(options, ui.SpinOption{Value: prefix + value, Label: value})
 	}
 	return options
 }

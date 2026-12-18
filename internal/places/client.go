@@ -48,7 +48,11 @@ const searchFieldMask = "places.id,places.displayName,places.formattedAddress,pl
 const detailsFieldMask = "id,displayName,formattedAddress,addressComponents,location,nationalPhoneNumber,websiteUri,rating,priceLevel,types,businessStatus"
 const staticMapEndpoint = "https://maps.googleapis.com/maps/api/staticmap"
 const staticMapMaxBytes = 4 << 20
-const staticMapMaxMarkers = 100
+const (
+	StaticMapMaxMarkers = 100
+	StaticMapWidth      = 640
+	StaticMapHeight     = 360
+)
 
 func NewClient(apiKey string) *Client {
 	return &Client{
@@ -238,12 +242,12 @@ func staticMapURL(apiKey string, request StaticMapRequest) (string, error) {
 	if len(markers) == 0 {
 		return "", fmt.Errorf("static map requires at least one marker")
 	}
-	if len(markers) > staticMapMaxMarkers {
-		markers = markers[:staticMapMaxMarkers]
+	if len(markers) > StaticMapMaxMarkers {
+		markers = markers[:StaticMapMaxMarkers]
 	}
 
 	values := url.Values{}
-	values.Set("size", "640x360")
+	values.Set("size", fmt.Sprintf("%dx%d", StaticMapWidth, StaticMapHeight))
 	values.Set("scale", "2")
 	values.Set("maptype", "roadmap")
 	values.Set("key", apiKey)

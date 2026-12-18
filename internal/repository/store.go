@@ -24,6 +24,7 @@ type DinerStore interface {
 	Restaurants(context.Context, string) ([]model.Restaurant, error)
 	Restaurant(context.Context, uuid.UUID) (*model.Restaurant, error)
 	RestaurantsByPlaceIDs(context.Context, []string) (map[string]model.Restaurant, error)
+	VisitBelongsToRestaurant(ctx context.Context, visitID, restaurantID uuid.UUID) (bool, error)
 	Visit(context.Context, uuid.UUID) (*model.Visit, error)
 	Visits(context.Context, int) ([]model.Visit, error)
 	VisitsPage(ctx context.Context, filter model.VisitFilter, limit, offset int) ([]model.Visit, error)
@@ -49,12 +50,12 @@ type DinerStore interface {
 	ToggleChain(context.Context, uuid.UUID, bool) error
 	Stats(context.Context) (model.Stats, error)
 	YearInReview(ctx context.Context, year int) (model.YearInReview, error)
+	CountWantToTry(context.Context) (int, error)
 	WantToTry(context.Context) ([]model.WantToTryItem, error)
 	WantToTryItem(context.Context, uuid.UUID) (*model.WantToTryItem, error)
-	SaveWantToTry(context.Context, model.WantToTryInput) (*uuid.UUID, error)
+	SaveWantToTry(context.Context, model.WantToTryInput) (*model.WantToTrySave, error)
 	DeleteWantToTry(context.Context, uuid.UUID) error
 	RestedFavorites(ctx context.Context, minAverage float64, lastVisitedBefore time.Time) ([]model.RestedFavorite, error)
-	PastFavorites(ctx context.Context, minAverage float64, lastVisitedBefore time.Time) ([]model.RestedFavorite, error)
 	PickCounts(ctx context.Context, since time.Time) ([]model.PickCount, error)
 }
 
@@ -101,5 +102,3 @@ func nullableString(value string) *string {
 	}
 	return &value
 }
-
-var _ = time.Time{}

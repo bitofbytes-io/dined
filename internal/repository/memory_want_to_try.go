@@ -59,7 +59,7 @@ func (m *MemoryStore) WantToTryItem(_ context.Context, id uuid.UUID) (*model.Wan
 // SaveWantToTry mirrors the Postgres store: it finds or creates the restaurant
 // like a new dine, replaces the suggester and note of a listed restaurant, and
 // puts a restaurant a dine took off the list back on as a new item.
-func (m *MemoryStore) SaveWantToTry(_ context.Context, input model.WantToTryInput) (*uuid.UUID, error) {
+func (m *MemoryStore) SaveWantToTry(_ context.Context, input model.WantToTryInput) (*model.WantToTrySave, error) {
 	if err := input.Validate(); err != nil {
 		return nil, err
 	}
@@ -69,9 +69,6 @@ func (m *MemoryStore) SaveWantToTry(_ context.Context, input model.WantToTryInpu
 	// Check before creating a restaurant, as Postgres rolls both back.
 	if _, err := m.pickerFromInput(input.SuggestedByID); err != nil {
 		return nil, err
-	}
-	if _, ok := m.findRestaurant(input.RestaurantID); input.RestaurantID != nil && !ok {
-		return nil, model.ErrRestaurantNotFound
 	}
 	restaurant, err := m.resolveRestaurant(input.VisitInput())
 	if err != nil {
@@ -90,22 +87,22 @@ func (m *MemoryStore) SaveWantToTry(_ context.Context, input model.WantToTryInpu
 			continue
 		}
 		stored.suggestedByID = suggestedByID
-		stored.note = strPtrOrNil(input.Note)
+		stored.note = nullableString(input.Note)
 		if stored.doneAt != nil {
 			stored.createdAt = now
 			stored.doneAt = nil
 		}
-		return &stored.id, nil
+		return &model.WantToTrySave{ID: stored.id, Closed: restaurant.IsClosed()}, nil
 	}
 	stored := memoryWantToTry{
 		id:            uuid.New(),
 		restaurantID:  restaurant.ID,
 		suggestedByID: suggestedByID,
-		note:          strPtrOrNil(input.Note),
+		note:          nullableString(input.Note),
 		createdAt:     now,
 	}
 	m.wantToTry = append(m.wantToTry, stored)
-	return &stored.id, nil
+	return &model.WantToTrySave{ID: stored.id, Closed: restaurant.IsClosed()}, nil
 }
 
 func (m *MemoryStore) DeleteWantToTry(_ context.Context, id uuid.UUID) error {
@@ -168,4 +165,18 @@ func (m *MemoryStore) wantToTryItem(stored memoryWantToTry) (model.WantToTryItem
 		item.SuggestedBy = &suggester
 	}
 	return item, true
+}
+
+func (m *MemoryStore) CountWantToTry(context.Context) (int, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	count := 0
+	for _, w := range m.wantToTry {
+		if w.doneAt == nil {
+			if r, ok := m.findRestaurant(&w.restaurantID); ok && !r.IsClosed() {
+				count++
+			}
+		}
+	}
+	return count, nil
 }

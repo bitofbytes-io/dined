@@ -181,8 +181,7 @@ func (s *Store) LinkRestaurantGooglePlace(ctx context.Context, id uuid.UUID, lin
 			latitude, longitude, phone, website, googleRating, googlePriceLevel, nullableString(link.Metadata.Category))
 		return err
 	})
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == googlePlaceIDIndex {
+	if isPlaceUniqueViolation(err) {
 		// Another restaurant took the place between the owner check and the update.
 		return s.placeOwnedConflict(ctx, id, placeID)
 	}
@@ -194,6 +193,11 @@ func (s *Store) LinkRestaurantGooglePlace(ctx context.Context, id uuid.UUID, lin
 		return fmt.Errorf("link restaurant google place: %w", err)
 	}
 	return nil
+}
+
+func isPlaceUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == googlePlaceIDIndex
 }
 
 // placeOwnedConflict names the restaurant that owns placeID, after a unique violation on it.

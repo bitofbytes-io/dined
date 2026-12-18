@@ -151,3 +151,16 @@ func isExecutable(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && !info.IsDir() && info.Mode()&0o111 != 0
 }
+
+func openSignedIn(base, token, path string) chromedp.Action[chromedp.Void] {
+	return chromedp.Func(func(ctx context.Context, target *chromedp.Target) error {
+		for _, step := range []chromedp.Action[chromedp.Void]{
+			enableNetwork(), chromedp.Navigate(base + "/health"), setSessionCookie(base, token), chromedp.Navigate(base + path),
+		} {
+			if _, err := step(ctx, target); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}

@@ -49,11 +49,11 @@ function closeWantToTrySheet() {
   wantToTrySource = null;
 }
 
-function markWantToTrySaved(link) {
+function markWantToTrySaved(link, closed) {
   if (!link || !link.parentNode) return;
   var saved = document.createElement("span");
   saved.className = "want-on";
-  saved.textContent = "✓ On Want to Try";
+  saved.textContent = closed ? "Saved · Hidden until it reopens" : "✓ On Want to Try";
   link.replaceWith(saved);
 }
 
@@ -77,7 +77,7 @@ function submitWantToTry(form) {
     body: new URLSearchParams(new FormData(form))
   }).then(function (response) {
     if (response.ok) {
-      markWantToTrySaved(source);
+      markWantToTrySaved(source, response.headers.get("X-Dined-Restaurant-Closed") === "1");
       if (current()) closeWantToTrySheet();
       return null;
     }

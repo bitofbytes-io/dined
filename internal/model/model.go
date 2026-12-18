@@ -83,6 +83,9 @@ const MinAggregateRaters = 2
 // ErrUnknownPicker means a visit names a picker who is not one of the people.
 var ErrUnknownPicker = errors.New("picker not found")
 
+// ErrAmbiguousRestaurant means a name and address identify multiple saved places.
+var ErrAmbiguousRestaurant = errors.New("multiple restaurants match this name and address")
+
 // ErrRestaurantNotFound means an input chose a restaurant that does not exist.
 var ErrRestaurantNotFound = errors.New("restaurant not found")
 
@@ -183,6 +186,11 @@ type RestaurantInput struct {
 	IsChain          bool
 	// Closed marks the restaurant permanently closed. A restaurant already
 	// closed keeps its original closing date.
+	Closed bool
+}
+
+type WantToTrySave struct {
+	ID     uuid.UUID
 	Closed bool
 }
 

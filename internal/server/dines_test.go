@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"github.com/bitofbytes-io/dined/internal/apptime"
 	"github.com/bitofbytes-io/dined/internal/model"
 	"github.com/bitofbytes-io/dined/internal/repository"
+	"github.com/bitofbytes-io/dined/internal/testutil"
 	"github.com/google/uuid"
 )
 
@@ -200,26 +202,36 @@ func TestRouterDinesFilterDialogOrder(t *testing.T) {
 	router, _ := newAuthenticatedTestRouter(t, repository.NewMemoryStore())
 	body := getPublic(router, "/dines").Body.String()
 
-	last := -1
-	for _, field := range []string{"Cuisine</span><select name=\"cuisine\">", "Picked by</span><select name=\"picker\">", "Rated by</span><select name=\"rater\">", "Tag</span><select name=\"tag\">", "City</span><select name=\"city\">", "Year</span><select name=\"year\">"} {
-		index := strings.Index(body, field)
-		if index <= last {
-			t.Fatalf("dialog field %q is missing or out of order:\n%s", field, body)
-		}
-		last = index
+	form := testutil.Form(t, body, "/dines")
+	if testutil.Attr(form, "method") != "get" || testutil.Attr(form, "hx-boost") != "false" || !testutil.HasAttr(form, "data-dines-filter-form") || !strings.Contains(testutil.Text(form), "Show dines") {
+		t.Fatal("missing plain GET filter controls")
 	}
-	if strings.Contains(body, `name="category"`) {
-		t.Fatalf("Cuisine replaces a separate Category filter:\n%s", body)
-	}
-	for _, want := range []string{
-		`<form class="confirm-card dines-filter-form" method="get" action="/dines" hx-boost="false" data-dines-filter-form>`,
-		`<select name="cuisine"><option value="">Any</option><option value="American">American</option><option value="Indian">Indian</option><option value="Mexican">Mexican</option></select>`,
-		`<select name="picker"><option value="">Any</option><option value="everybody">Everybody</option><option value="Daniel">Daniel</option>`,
-		`<button class="secondary-button">Show dines</button>`,
-	} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("dialog missing %q:\n%s", want, body)
+	var fields []string
+	options := map[string][]string{}
+	for node := range form.Descendants() {
+		if node.Data != "select" {
+			continue
 		}
+		name := testutil.Attr(node, "name")
+		for child := range node.Parent.ChildNodes() {
+			if child.Data == "span" {
+				fields = append(fields, name+"="+testutil.Text(child))
+			}
+		}
+		for option := range node.Descendants() {
+			if option.Data == "option" {
+				options[name] = append(options[name], testutil.Attr(option, "value")+"="+testutil.Text(option))
+			}
+		}
+	}
+	if !slices.Equal(fields, []string{"cuisine=Cuisine", "picker=Picked by", "rater=Rated by", "tag=Tag", "city=City", "year=Year"}) {
+		t.Fatalf("filter order or labels: %v", fields)
+	}
+	if !slices.Equal(options["cuisine"], []string{"=Any", "American=American", "Indian=Indian", "Mexican=Mexican"}) {
+		t.Fatalf("cuisines: %v", options["cuisine"])
+	}
+	if got := options["picker"]; len(got) < 3 || !slices.Equal(got[:3], []string{"=Any", "everybody=Everybody", "Daniel=Daniel"}) {
+		t.Fatalf("pickers: %v", got)
 	}
 }
 

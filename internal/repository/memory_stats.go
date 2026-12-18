@@ -78,8 +78,15 @@ func (m *MemoryStore) Stats(context.Context) (model.Stats, error) {
 	if count > 0 {
 		stats.AverageRating = sum / float64(count)
 	}
-	stats.BestPicker, stats.BestPickerAverage = topAverageWithScore(ratingByPicker)
-	stats.WorstPicker, stats.WorstPickerAverage = bottomAverageWithScore(ratingByPicker)
+	for name, scores := range ratingByPicker {
+		avg := average(scores)
+		if stats.BestPicker == "" || avg > stats.BestPickerAverage || (avg == stats.BestPickerAverage && name < stats.BestPicker) {
+			stats.BestPicker, stats.BestPickerAverage = name, avg
+		}
+		if stats.WorstPicker == "" || avg < stats.WorstPickerAverage || (avg == stats.WorstPickerAverage && name < stats.WorstPicker) {
+			stats.WorstPicker, stats.WorstPickerAverage = name, avg
+		}
+	}
 	stats.NewPlaces = len(visitedRestaurants)
 	stats.CitiesExplored = len(cities)
 	stats.TopRestaurants = topRestaurantStats(ratingsByRestaurantID)
@@ -211,39 +218,6 @@ func tasteProfiles(people []model.Person, visits []model.Visit) []model.PersonTa
 		}
 	}
 	return profiles
-}
-
-func topAverageWithScore(values map[string][]float64) (string, float64) {
-	bestName := ""
-	bestAvg := -1.0
-	for name, scores := range values {
-		var sum float64
-		for _, score := range scores {
-			sum += score
-		}
-		avg := sum / float64(len(scores))
-		if avg > bestAvg || (avg == bestAvg && name < bestName) {
-			bestName = name
-			bestAvg = avg
-		}
-	}
-	if bestAvg < 0 {
-		return "", 0
-	}
-	return bestName, bestAvg
-}
-
-func bottomAverageWithScore(values map[string][]float64) (string, float64) {
-	worstName := ""
-	worstAvg := 0.0
-	for name, scores := range values {
-		avg := average(scores)
-		if worstName == "" || avg < worstAvg || (avg == worstAvg && name < worstName) {
-			worstName = name
-			worstAvg = avg
-		}
-	}
-	return worstName, worstAvg
 }
 
 type restaurantRatingAggregate struct {

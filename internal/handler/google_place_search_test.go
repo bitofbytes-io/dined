@@ -16,6 +16,7 @@ import (
 	"github.com/bitofbytes-io/dined/internal/model"
 	"github.com/bitofbytes-io/dined/internal/places"
 	"github.com/bitofbytes-io/dined/internal/repository"
+	"github.com/bitofbytes-io/dined/internal/testutil"
 	"github.com/bitofbytes-io/dined/internal/ui"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -107,29 +108,9 @@ func postLogLookup(h *Handler, target string, form url.Values) *httptest.Respons
 }
 
 // logFormValue is the value the rendered log form gives the named field.
-func logFormValue(t *testing.T, body, name string) string {
-	t.Helper()
-	if name == "notes" {
-		match := regexp.MustCompile(`<textarea name="notes"[^>]*>([^<]*)</textarea>`).FindStringSubmatch(body)
-		if match == nil {
-			t.Fatalf("log form has no notes field:\n%s", body)
-		}
-		return html.UnescapeString(match[1])
-	}
-	match := regexp.MustCompile(`<input[^>]* name="` + regexp.QuoteMeta(name) + `"[^>]* value="([^"]*)"`).FindStringSubmatch(body)
-	if match == nil {
-		t.Fatalf("log form has no %q field:\n%s", name, body)
-	}
-	return html.UnescapeString(match[1])
-}
-
 func assertLogFormValues(t *testing.T, body string, want map[string]string) {
 	t.Helper()
-	for name, value := range want {
-		if got := logFormValue(t, body, name); got != value {
-			t.Errorf("log form %s = %q, want %q", name, got, value)
-		}
-	}
+	testutil.CheckFields(t, testutil.Form(t, body, "/visits"), want)
 }
 
 // useThisPlacePaths are the formaction targets of the Use this place buttons.
@@ -198,14 +179,14 @@ func TestLogLookupKeepsWantToTryItem(t *testing.T) {
 	if err != nil || len(hanks) != 1 {
 		t.Fatalf("restaurants = %v, err = %v", hanks, err)
 	}
-	itemID, err := store.SaveWantToTry(ctx, model.WantToTryInput{RestaurantID: &hanks[0].ID})
+	saved, err := store.SaveWantToTry(ctx, model.WantToTryInput{RestaurantID: &hanks[0].ID})
 	if err != nil {
 		t.Fatal(err)
 	}
 	fake := &fakeGooglePlacesClient{configured: true, textPlaces: []places.Place{ramenPlace("ramen-1", "Bull City Ramen")}}
 	h := New(nil, store, fake, nil, nil)
 	draft, ratingField := logDraft(t, store)
-	draft.Set("want_to_try", itemID.String())
+	draft.Set("want_to_try", saved.ID.String())
 	draft.Set("restaurant_name", hanks[0].Name)
 	draft.Set("restaurant_id", hanks[0].ID.String())
 	lookup := url.Values{"place_q": {"ramen"}, "lookup": {"search"}}
@@ -215,7 +196,7 @@ func TestLogLookupKeepsWantToTryItem(t *testing.T) {
 
 	body := postLogLookup(h, "/log/lookup", lookup).Body.String()
 
-	if got := strings.Count(body, `name="want_to_try" value="`+itemID.String()+`"`); got != 1 {
+	if got := strings.Count(body, `name="want_to_try" value="`+saved.ID.String()+`"`); got != 1 {
 		t.Fatalf("want_to_try fields = %d, want 1 on the dine form", got)
 	}
 	assertLogFormValues(t, body, map[string]string{ratingField: "8.5", "restaurant_name": hanks[0].Name, "restaurant_id": hanks[0].ID.String()})
@@ -226,7 +207,7 @@ func TestLogLookupKeepsWantToTryItem(t *testing.T) {
 		t.Fatalf("Use this place buttons = %v", paths)
 	}
 	body = postLogLookup(h, paths[0], draft).Body.String()
-	assertLogFormValues(t, body, map[string]string{ratingField: "8.5", "restaurant_name": "Bull City Ramen", "google_place_id": "ramen-1", "restaurant_id": "", "want_to_try": itemID.String()})
+	assertLogFormValues(t, body, map[string]string{ratingField: "8.5", "restaurant_name": "Bull City Ramen", "google_place_id": "ramen-1", "restaurant_id": "", "want_to_try": saved.ID.String()})
 }
 
 func TestLogLookupMapsLinkFillsRestaurantKeepingTheDraft(t *testing.T) {

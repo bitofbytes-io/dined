@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"log/slog"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +10,7 @@ import (
 	"github.com/bitofbytes-io/dined/internal/auth"
 	"github.com/bitofbytes-io/dined/internal/config"
 	"github.com/bitofbytes-io/dined/internal/repository"
+	"github.com/bitofbytes-io/dined/internal/testutil"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
@@ -106,43 +106,9 @@ func TestOpenStoresPostgresErrors(t *testing.T) {
 // disposable schema: migrations, a store query, and pool shutdown. It skips
 // without DINED_TEST_DATABASE_URL.
 func TestOpenStoresPostgres(t *testing.T) {
-	databaseURL := os.Getenv("DINED_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("set DINED_TEST_DATABASE_URL to run PostgreSQL tests")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	databaseURL, schema := testutil.PostgresSchema(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-
-	admin, err := pgx.Connect(ctx, databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := pgx.BeginFunc(ctx, admin, func(tx pgx.Tx) error {
-		// Install pgcrypto once in public, as the other Postgres tests do, so
-		// migration 001's CREATE EXTENSION IF NOT EXISTS is a no-op.
-		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext('dined_test_pgcrypto'))"); err != nil {
-			return err
-		}
-		_, err := tx.Exec(ctx, "CREATE EXTENSION IF NOT EXISTS pgcrypto SCHEMA public")
-		return err
-	}); err != nil {
-		_ = admin.Close(ctx)
-		t.Fatal(err)
-	}
-	schema := "dined_test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
-	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
-		_ = admin.Close(ctx)
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		defer func() { _ = admin.Close(ctx) }()
-		if _, err := admin.Exec(ctx, "DROP SCHEMA "+schema+" CASCADE"); err != nil {
-			t.Error(err)
-		}
-	})
-
 	// Scope the pool to the isolated schema through a pgx runtime parameter.
 	cfg := &config.Config{DataStore: config.DataStorePostgres, DatabaseURL: withSearchPath(databaseURL, schema+",public")}
 
@@ -178,6 +144,7 @@ func TestOpenStoresPostgres(t *testing.T) {
 		t.Fatalf("store query after migration: %v", err)
 	}
 
+	checkPostgresUser(t, authRepo)
 	closeStores()
 	closed = true
 	// Use a fresh context so an expired ctx cannot satisfy the assertion; a
@@ -231,5 +198,36 @@ func TestWithSearchPath(t *testing.T) {
 				t.Fatalf("search_path = %q, want %q", sp, "s,public")
 			}
 		})
+	}
+}
+
+func checkPostgresUser(t *testing.T, repo auth.Repository) {
+	t.Helper()
+	ctx := t.Context()
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	user := auth.User{ID: uuid.New(), Name: "Test", Email: "diner@example.com", AvatarURL: "https://example.com/profile", OAuthProvider: "google", OAuthProviderID: "abc", CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(-time.Minute), LastLoginAt: now}
+	if _, err := repo.CreateUser(ctx, user); err != nil {
+		t.Fatal(err)
+	}
+	session := auth.Session{ID: uuid.New(), UserID: user.ID, CreatedAt: now, ExpiresAt: now.Add(time.Hour), IPAddress: "127.0.0.1"}
+	if err := repo.CreateSession(ctx, session, "test-session"); err != nil {
+		t.Fatal(err)
+	}
+	check := func(got *auth.User, err error) {
+		t.Helper()
+		if err != nil || got == nil {
+			t.Fatalf("user lookup: %v", err)
+		}
+		got.CreatedAt, got.UpdatedAt, got.LastLoginAt = got.CreatedAt.UTC(), got.UpdatedAt.UTC(), got.LastLoginAt.UTC()
+		if *got != user {
+			t.Fatalf("user round trip: %+v, want %+v", *got, user)
+		}
+	}
+	check(repo.FindUserByOAuth(ctx, user.OAuthProvider, user.OAuthProviderID))
+	check(repo.FindUserByEmail(ctx, user.Email))
+	saved, owner, err := repo.FindSessionByTokenHash(ctx, "test-session")
+	check(owner, err)
+	if saved == nil || saved.ID != session.ID {
+		t.Fatalf("session round trip: %v", saved)
 	}
 }

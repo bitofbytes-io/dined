@@ -9,10 +9,8 @@ import (
 )
 
 func (h *Handler) LoginPage(w http.ResponseWriter, r *http.Request) {
-	data := ui.PageData{Title: "Login", Query: r.URL.Query().Get("redirect")}
-	if message := r.URL.Query().Get("message"); message != "" {
-		data.Error = message
-	}
+	query := r.URL.Query()
+	data := ui.PageData{Title: "Login", GoogleLoginPath: googleLoginPath(query.Get("redirect")), Error: query.Get("message")}
 	h.render(w, "login", r, data)
 }
 

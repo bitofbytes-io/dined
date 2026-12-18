@@ -14,6 +14,9 @@ func assertTopRestaurantTies(t *testing.T, store DinerStore) {
 	add := func(name, city, category string, ratings map[uuid.UUID]float64) {
 		t.Helper()
 		input := placeTestInput(t, store, name)
+		if name == "Bravo" {
+			input.PickerID = &jen.ID
+		}
 		input.City = city
 		input.Category = category
 		input.Ratings = ratings
@@ -29,6 +32,10 @@ func assertTopRestaurantTies(t *testing.T, store DinerStore) {
 	stats, err := store.Stats(t.Context())
 	if err != nil {
 		t.Fatal(err)
+	}
+	// Daniel and Jen both average 8.5. Both extrema break ties by name.
+	if stats.BestPicker != daniel.Name || stats.WorstPicker != daniel.Name || stats.BestPickerAverage != 8.5 || stats.WorstPickerAverage != 8.5 {
+		t.Fatalf("tied picker averages: %s %v, %s %v", stats.BestPicker, stats.BestPickerAverage, stats.WorstPicker, stats.WorstPickerAverage)
 	}
 	if stats.MostLoyalRestaurant != "" {
 		t.Fatalf("most loyal = %q, want none without repeat visits", stats.MostLoyalRestaurant)

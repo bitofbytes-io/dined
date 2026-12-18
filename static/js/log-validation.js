@@ -4,19 +4,14 @@ import { syncRestaurantSelection } from "./restaurant-selection.js";
 import { hasPendingPhotos, setPhotoError, PHOTO_PENDING_MESSAGE } from "./photos.js";
 
 function validateHalfStepRating(input) {
-  if (!input || input.value === "") {
+  if (input.value === "") {
     input.setCustomValidity("");
-    return;
+    return false;
   }
   var rating = Number(input.value);
   var isHalfStep = Number.isFinite(rating) && rating >= 0 && rating <= 10 && Number.isInteger(rating * 2);
   input.setCustomValidity(isHalfStep ? "" : "Use whole numbers or .5 increments from 0 to 10.");
-}
-
-function isValidRatingValue(value) {
-  if (!value || !value.trim()) return false;
-  var rating = Number(value);
-  return Number.isFinite(rating) && rating >= 0 && rating <= 10 && Number.isInteger(rating * 2);
+  return isHalfStep;
 }
 
 function updateLogValidation(form) {
@@ -24,8 +19,7 @@ function updateLogValidation(form) {
   var ratings = form.querySelectorAll("[data-half-step-rating]");
   var hasRating = false;
   for (var i = 0; i < ratings.length; i += 1) {
-    validateHalfStepRating(ratings[i]);
-    if (isValidRatingValue(ratings[i].value)) {
+    if (validateHalfStepRating(ratings[i])) {
       hasRating = true;
     }
   }
@@ -54,7 +48,7 @@ function updateLogValidation(form) {
 function initializeLogValidation() {
   var ratings = document.querySelectorAll("[data-half-step-rating]");
   for (var i = 0; i < ratings.length; i += 1) {
-    validateHalfStepRating(ratings[i]);
+    if (!ratings[i].closest("[data-log-form]")) validateHalfStepRating(ratings[i]);
   }
   var logForms = document.querySelectorAll("[data-log-form]");
   for (var j = 0; j < logForms.length; j += 1) {
@@ -65,12 +59,11 @@ function initializeLogValidation() {
 // Input and change both revalidate: the rating fields validate on input, and
 // the form's state follows either event.
 function handleFieldEvent(event) {
-  if (event.target.matches("[data-half-step-rating]")) {
-    validateHalfStepRating(event.target);
-  }
   var logForm = event.target.closest ? event.target.closest("[data-log-form]") : null;
   if (logForm) {
     updateLogValidation(logForm);
+  } else if (event.target.matches("[data-half-step-rating]")) {
+    validateHalfStepRating(event.target);
   }
 }
 

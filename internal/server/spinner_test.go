@@ -26,13 +26,13 @@ func spinnerTestStore(t *testing.T) *repository.MemoryStore {
 		Address:        "9 Oven Road",
 		City:           "Durham",
 		Category:       "Pizza",
-		VisitedAt:      time.Now().AddDate(0, 0, -60),
+		VisitedAt:      time.Now().Add(-60 * 24 * time.Hour),
 		Ratings:        map[uuid.UUID]float64{people[0].ID: 8, people[1].ID: 9},
 	})
 	return store
 }
 
-func TestRouterSpinnerIsPublicAndOffersOneFilterDropdown(t *testing.T) {
+func TestRouterSpinnerBeforeFirstSpin(t *testing.T) {
 	router, _ := newAuthenticatedTestRouter(t, spinnerTestStore(t))
 
 	rec := getPublic(router, "/where-to-eat")
@@ -47,6 +47,9 @@ func TestRouterSpinnerIsPublicAndOffersOneFilterDropdown(t *testing.T) {
 	}
 	if strings.Contains(body, "data-spin-result") {
 		t.Fatalf("spinner should not pick before a spin:\n%s", body)
+	}
+	if strings.Contains(body, "Haven't been in a while") {
+		t.Fatal("no place is old enough for past favorites")
 	}
 	if strings.Count(body, "<select") != 1 {
 		t.Fatalf("spinner should have one dropdown:\n%s", body)
@@ -105,14 +108,6 @@ func TestRouterSpinnerListsPastFavoritesForReadOnlyVisitors(t *testing.T) {
 	body = getPublic(router, "/where-to-eat?from=cuisine:Pizza").Body.String()
 	if !strings.Contains(body, "Long Gone") {
 		t.Fatalf("the spinner filter should not narrow past favorites:\n%s", body)
-	}
-}
-
-func TestRouterSpinnerWithoutPastFavoritesOmitsTheSection(t *testing.T) {
-	router, _ := newAuthenticatedTestRouter(t, spinnerTestStore(t))
-
-	if body := getPublic(router, "/where-to-eat").Body.String(); strings.Contains(body, "Haven't been in a while") {
-		t.Fatalf("no place is old enough, so the section should be absent:\n%s", body)
 	}
 }
 

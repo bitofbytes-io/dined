@@ -30,6 +30,7 @@ var pageTemplates = template.Must(template.New("dined").Funcs(funcs()).Funcs(wan
 var assetVersions atomic.Pointer[map[string]string]
 
 type PageData struct {
+	GoogleLoginPath   string
 	Title             string
 	Authenticated     bool
 	Error             string
@@ -45,6 +46,7 @@ type PageData struct {
 	Restaurants       []model.Restaurant
 	SearchResults     []RestaurantResult
 	Restaurant        *model.Restaurant
+	RestaurantDraft   url.Values
 	Stats             model.Stats
 	TrophyMapPoints   []model.RestaurantMapPoint
 	TrophyMapLabels   []TrophyMapLabel
@@ -63,37 +65,20 @@ type PageData struct {
 	LocationQuery string
 	// Find on Google (Log page and restaurant edit page): the typed query and
 	// area, whether Places is configured, and the line to show instead of results.
-	PlaceQuery              string
-	PlaceNear               string
-	PlacesConfigured        bool
-	PlaceStatus             string
-	LocationStatus          string
-	HasLocation             bool
-	OriginLatitude          float64
-	OriginLongitude         float64
-	NowLocal                string
-	PrefillName             string
-	PrefillAddress          string
-	PrefillCity             string
-	PrefillLatitude         string
-	PrefillLongitude        string
-	PrefillPhone            string
-	PrefillWebsite          string
-	PrefillPlaceID          string
-	PrefillGoogleRating     string
-	PrefillGooglePriceLevel string
-	PrefillCategory         string
-	PrefillPriceLevel       int
-	PrefillPickerID         string
-	PrefillRestaurantID     string
-	PrefillNotes            string
-	PrefillNewTag           string
-	PrefillIsChain          bool
-	PrefillRatings          map[string]string
-	PrefillTagIDs           map[string]bool
-	PrefillPhotoDataURIs    []string
-	PrefillFromPost         bool
-	ReturnVisitID           string
+	PlaceQuery         string
+	PlaceNear          string
+	PlacesConfigured   bool
+	PlaceStatus        string
+	LocationStatus     string
+	HasLocation        bool
+	OriginLatitude     float64
+	OriginLongitude    float64
+	Draft              VisitForm
+	WantToTryName      string
+	WantToTryAddress   string
+	WantToTrySuggester string
+	WantToTryNote      string
+	ReturnVisitID      string
 	// RequestURI is the page's own path and query.
 	RequestURI string
 	// Want to Try: the open items, how many there are, the item a log form
@@ -173,8 +158,22 @@ type TrophyMapLabel struct {
 
 func Render(w io.Writer, name string, data PageData) error {
 	data.Title = title(data.Title)
-	if data.NowLocal == "" {
-		data.NowLocal = apptime.FormatDatetimeLocal(time.Now())
+	if name == "search" {
+		// Visit stamps and distances belong only to Nearby.
+		data.DinedPlaces = nil
+		data.HasLocation = false
+	}
+	if !data.Draft.Submitted {
+		switch name {
+		case "visit-edit":
+			if data.Visit != nil {
+				data.Draft = visitForm(data.Visit)
+			}
+		case "log":
+			if data.Draft.VisitedAt == "" {
+				data.Draft.VisitedAt = apptime.FormatDatetimeLocal(time.Now())
+			}
+		}
 	}
 	return pageTemplates.ExecuteTemplate(w, name, data)
 }
@@ -220,12 +219,8 @@ func funcs() template.FuncMap {
 			}
 			return fmt.Sprintf("%.1f", n)
 		},
-		"str": func(value *string) string {
-			if value == nil {
-				return ""
-			}
-			return *value
-		},
+		"photoThumbnailVersion": func() string { return model.PhotoThumbnailVersion },
+		"str":                   valueOrEmpty,
 		"floatInput": func(value *float64) string {
 			if value == nil {
 				return ""
@@ -238,42 +233,13 @@ func funcs() template.FuncMap {
 			}
 			return *value
 		},
-		"datetime": func(t time.Time) string {
-			if t.IsZero() {
-				return ""
-			}
-			return apptime.FormatDatetimeLocal(t)
-		},
-		"ratingValue": func(visit *model.Visit, person model.Person) string {
-			if visit == nil {
-				return ""
-			}
-			for _, rating := range visit.Ratings {
-				if rating.Person.ID == person.ID {
-					return strconv.FormatFloat(rating.Score, 'f', -1, 64)
-				}
-			}
-			return ""
-		},
-		"hasVisitTag": func(visit *model.Visit, tag model.Tag) bool {
-			if visit == nil {
-				return false
-			}
-			for _, existing := range visit.Tags {
-				if existing.ID == tag.ID {
-					return true
-				}
-			}
-			return false
-		},
+		"placeFieldNames": PlaceFieldNames,
+		"categories":      places.Categories,
 		"default": func(value, fallback string) string {
 			if strings.TrimSpace(value) == "" {
 				return fallback
 			}
 			return value
-		},
-		"query": func(value string) template.URL {
-			return template.URL(strings.ReplaceAll(url.QueryEscape(value), "+", "%20")) //nolint:gosec // G203: value is percent-escaped by url.QueryEscape
 		},
 		"imageSrc": func(value string) template.URL {
 			trimmed := strings.TrimSpace(value)
@@ -294,9 +260,9 @@ func funcs() template.FuncMap {
 			}
 			return fmt.Sprintf("%.0f mi", miles)
 		},
-		"avatar":      avatar,
-		"pickerName":  pickerName,
-		"pickerValue": pickerValue,
+		"avatar":     avatar,
+		"pickerName": pickerName,
+
 		"pickerField": func(people []model.Person, selected string) PickerField {
 			return PickerField{People: people, Selected: selected}
 		},
@@ -319,20 +285,17 @@ func funcs() template.FuncMap {
 }
 
 func prefillRatingValue(ratings map[string]string, id uuid.UUID) string {
-	if ratings == nil {
-		return ""
-	}
 	return ratings[id.String()]
 }
 
 func prefillTagChecked(tags map[string]bool, id uuid.UUID) bool {
-	return tags != nil && tags[id.String()]
+	return tags[id.String()]
 }
 
 func prefillHasRating(ratings map[string]string) bool {
 	for _, value := range ratings {
 		rating, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
-		if err == nil && rating >= 0 && rating <= 10 && rating*2 == float64(int(rating*2)) {
+		if err == nil && model.ValidRating(rating) {
 			return true
 		}
 	}

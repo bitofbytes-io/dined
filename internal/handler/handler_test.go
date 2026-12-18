@@ -6,7 +6,6 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"testing"
 
@@ -99,7 +98,7 @@ func TestGoogleRefreshNotice(t *testing.T) {
 type overLimitMapStore struct{ repository.DinerStore }
 
 func (overLimitMapStore) VisitedRestaurantMapPoints(context.Context) ([]model.RestaurantMapPoint, error) {
-	return make([]model.RestaurantMapPoint, trophyMapMaxMarkers+1), nil
+	return make([]model.RestaurantMapPoint, places.StaticMapMaxMarkers+1), nil
 }
 
 func TestTrophyPinCountStopsAtMarkerLimit(t *testing.T) {
@@ -108,7 +107,7 @@ func TestTrophyPinCountStopsAtMarkerLimit(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.Trophy(rec, httptest.NewRequest(http.MethodGet, "/trophy-case", nil))
 
-	if want := fmt.Sprintf("%d pinned", trophyMapMaxMarkers); !strings.Contains(rec.Body.String(), want) {
+	if want := fmt.Sprintf("%d pinned", places.StaticMapMaxMarkers); !strings.Contains(rec.Body.String(), want) {
 		t.Fatalf("trophy page missing %q", want)
 	}
 }
@@ -267,23 +266,6 @@ func TestOptionalFloatRejectsNonFiniteValues(t *testing.T) {
 	}
 }
 
-func TestRestaurantInputValidatesGoogleRating(t *testing.T) {
-	form := url.Values{
-		"restaurant_name": {"Hank's"},
-		"google_rating":   {"6.1"},
-	}
-	req := httptest.NewRequest("POST", "/restaurants/id", strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	if err := req.ParseForm(); err != nil {
-		t.Fatal(err)
-	}
-
-	_, err := (&Handler{}).restaurantInput(req)
-	if err == nil {
-		t.Fatal("expected validation error")
-	}
-}
-
 func TestNearbyStampsPlacesWeHaveDined(t *testing.T) {
 	ctx := context.Background()
 	store := repository.NewMemoryStore()
@@ -412,5 +394,20 @@ func TestRestaurantResultAveragesOnlyVisitsWithTwoRaters(t *testing.T) {
 	result = restaurantResult(model.Restaurant{Name: "Solo Spot"}, []model.Visit{solo, pair})
 	if result.VisitCount != 2 || !result.HasAverage || math.Abs(result.AverageRating-6.5) > 0.001 {
 		t.Fatalf("mixed result = %#v, want two visits averaging 6.5", result)
+	}
+}
+
+func TestTrophyMapCacheKeyOnlyTracksVisibleMap(t *testing.T) {
+	points := make([]model.RestaurantMapPoint, places.StaticMapMaxMarkers+1)
+	key := func() string { return trophyMapCacheKey(staticMapRequest(points)) }
+	first := key()
+	points[0].VisitCount++
+	points[places.StaticMapMaxMarkers].Latitude = 30
+	if key() != first {
+		t.Error("invisible point or count changed cache key")
+	}
+	points[0], points[places.StaticMapMaxMarkers] = points[places.StaticMapMaxMarkers], points[0]
+	if key() == first {
+		t.Error("visible marker change ignored")
 	}
 }

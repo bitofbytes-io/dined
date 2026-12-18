@@ -14,7 +14,7 @@ import (
 func TestLogWantToTryOutsideRestaurantSuggestions(t *testing.T) {
 	browser, store, _ := logLookupBrowser(t)
 	seedVisits(t, store, 50) // Keep Willow Kitchen outside the first 50 restaurants.
-	id, err := store.SaveWantToTry(t.Context(), model.WantToTryInput{RestaurantName: "Willow Kitchen"})
+	saved, err := store.SaveWantToTry(t.Context(), model.WantToTryInput{RestaurantName: "Willow Kitchen"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,7 +24,7 @@ func TestLogWantToTryOutsideRestaurantSuggestions(t *testing.T) {
 	}
 	var suggested bool
 	if err := chromedp.Do(browser,
-		chromedp.Navigate(logURL+"?want_to_try="+id.String()),
+		chromedp.Navigate(logURL+"?want_to_try="+saved.ID.String()),
 		evalInto(`document.getElementById("restaurant-options").querySelector('option[value="Willow Kitchen"]') !== null`, &suggested),
 	); err != nil {
 		t.Fatal(err)
@@ -41,7 +41,7 @@ func TestLogWantToTryOutsideRestaurantSuggestions(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	item, err := store.WantToTryItem(t.Context(), *id)
+	item, err := store.WantToTryItem(t.Context(), saved.ID)
 	if err != nil || item == nil || item.DoneAt == nil {
 		t.Fatalf("logging the original restaurant should close the item, got %#v, err = %v", item, err)
 	}
@@ -62,15 +62,13 @@ func TestWantToTrySheetSavesWithoutLeavingThePage(t *testing.T) {
 	// app.js runs the save sheet.
 	browserCtx := newBrowser(t, 20*time.Second)
 
-	page := server.URL + "/restaurants/" + hank.ID.String()
+	path := "/restaurants/" + hank.ID.String()
+	page := server.URL + path
 	var sheetName, savedText, location, pickText string
 	var sheetOpen, overflow bool
 	err := chromedp.Do(browserCtx,
-		enableNetwork(),
 		chromedp.EmulateViewport(390, 844),
-		chromedp.Navigate(server.URL+"/health"),
-		setSessionCookie(server.URL, token),
-		chromedp.Navigate(page),
+		openSignedIn(server.URL, token, path),
 		chromedp.WaitVisible(css(`[data-want-to-try-open]`)),
 		chromedp.Click(css(`[data-want-to-try-open]`)),
 		chromedp.WaitVisible(css(`#want-to-try-sheet[open]`)),

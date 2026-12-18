@@ -17,11 +17,18 @@ const wantToTrySelectSQL = `
 	JOIN restaurants r ON r.id = w.restaurant_id
 	LEFT JOIN persons p ON p.id = w.suggested_by_person_id`
 
+const openWantToTrySQL = " WHERE w.done_at IS NULL AND r.closed_at IS NULL"
+
+func (s *Store) CountWantToTry(ctx context.Context) (int, error) {
+	var count int
+	err := s.pool.QueryRow(ctx, "SELECT COUNT(*) FROM want_to_try w JOIN restaurants r ON r.id=w.restaurant_id"+openWantToTrySQL).Scan(&count)
+	return count, err
+}
+
 // WantToTry lists the places still on the Want to Try list, newest first.
 // Restaurants marked permanently closed are left out.
 func (s *Store) WantToTry(ctx context.Context) ([]model.WantToTryItem, error) {
-	rows, err := s.pool.Query(ctx, wantToTrySelectSQL+`
-		WHERE w.done_at IS NULL AND r.closed_at IS NULL
+	rows, err := s.pool.Query(ctx, wantToTrySelectSQL+openWantToTrySQL+`
 		ORDER BY w.created_at DESC, w.id`)
 	if err != nil {
 		return nil, fmt.Errorf("list want to try: %w", err)
@@ -56,7 +63,7 @@ func (s *Store) WantToTryItem(ctx context.Context, id uuid.UUID) (*model.WantToT
 // it the same way a new dine does. Saving a restaurant that is already listed
 // replaces its suggester and note; saving one a dine took off the list puts it
 // back on as a new item.
-func (s *Store) SaveWantToTry(ctx context.Context, input model.WantToTryInput) (*uuid.UUID, error) {
+func (s *Store) SaveWantToTry(ctx context.Context, input model.WantToTryInput) (*model.WantToTrySave, error) {
 	if err := input.Validate(); err != nil {
 		return nil, err
 	}
@@ -79,12 +86,12 @@ func (s *Store) SaveWantToTry(ctx context.Context, input model.WantToTryInput) (
 			return nil, model.ErrRestaurantNotFound
 		}
 	}
-	restaurantID, err := resolveRestaurant(ctx, tx, input.VisitInput())
+	restaurantID, err := s.resolveRestaurant(ctx, tx, input.VisitInput())
 	if err != nil {
 		return nil, err
 	}
 
-	var id uuid.UUID
+	var saved model.WantToTrySave
 	err = tx.QueryRow(ctx, `
 		INSERT INTO want_to_try (restaurant_id, suggested_by_person_id, note)
 		VALUES ($1, $2, $3)
@@ -93,7 +100,7 @@ func (s *Store) SaveWantToTry(ctx context.Context, input model.WantToTryInput) (
 		    note = EXCLUDED.note,
 		    created_at = CASE WHEN want_to_try.done_at IS NULL THEN want_to_try.created_at ELSE NOW() END,
 		    done_at = NULL
-		RETURNING id`, restaurantID, input.SuggestedByID, nullableString(input.Note)).Scan(&id)
+		RETURNING id, (SELECT closed_at IS NOT NULL FROM restaurants WHERE id = $1)`, restaurantID, input.SuggestedByID, nullableString(input.Note)).Scan(&saved.ID, &saved.Closed)
 	if err != nil {
 		return nil, fmt.Errorf("save want to try: %w", err)
 	}
@@ -101,7 +108,7 @@ func (s *Store) SaveWantToTry(ctx context.Context, input model.WantToTryInput) (
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("commit save want to try: %w", err)
 	}
-	return &id, nil
+	return &saved, nil
 }
 
 // DeleteWantToTry removes an item from the Want to Try list. The restaurant stays.

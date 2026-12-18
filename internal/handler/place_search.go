@@ -59,16 +59,8 @@ func (s placeSearch) forLookup(lookup string) placeSearch {
 // readPlaceSearch reads the "Find on Google" fields of the query string. It
 // answers 400 and returns false when a field is too long.
 func readPlaceSearch(w http.ResponseWriter, r *http.Request) (placeSearch, bool) {
-	return readPlaceSearchValues(w, r.URL.Query())
-}
-
-// readPlaceSearchValues reads the "Find on Google" fields from submitted values.
-func readPlaceSearchValues(w http.ResponseWriter, query url.Values) (placeSearch, bool) {
-	q, ok := boundedSearchParam(w, query.Get(placeQueryParam), "query")
-	if !ok {
-		return placeSearch{}, false
-	}
-	near, ok := boundedSearchParam(w, query.Get(placeNearParam), "near")
+	query := r.URL.Query()
+	q, near, ok := searchTerms(w, query.Get(placeQueryParam), query.Get(placeNearParam))
 	if !ok {
 		return placeSearch{}, false
 	}
