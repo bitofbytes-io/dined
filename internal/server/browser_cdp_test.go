@@ -91,13 +91,20 @@ func newBrowser(t *testing.T, timeout time.Duration) context.Context {
 		chromedp.DisableGPU,
 		chromedp.Flag("disable-dev-shm-usage", true),
 	)
-	allocCtx, cancelAlloc := chromedp.NewExecAllocator(context.Background(), options...)
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(cancel)
+	allocCtx, cancelAlloc := chromedp.NewExecAllocator(ctx, options...)
 	t.Cleanup(cancelAlloc)
 	browserCtx, cancelBrowser := chromedp.NewContext(allocCtx, chromedp.WithLogf(func(string, ...any) {}))
 	t.Cleanup(cancelBrowser)
-	// Let Chrome start under the allocator's own deadline. A cold start
-	// should not use up the time for navigating and exercising the page.
-	if err := chromedp.Do(browserCtx); err != nil {
+	// The first Do owns Chrome's lifetime. Bound startup and tab attachment
+	// with a timer we can stop before the page interaction timeout starts.
+	startup := time.AfterFunc(45*time.Second, cancel)
+	err := chromedp.Do(browserCtx)
+	if !startup.Stop() {
+		t.Fatal("Chrome did not finish starting and attaching to a tab within 45s")
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 	browserCtx, cancelTimeout := context.WithTimeout(browserCtx, timeout)
