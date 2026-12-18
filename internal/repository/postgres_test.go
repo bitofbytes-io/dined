@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/bitofbytes-io/dined/internal/model"
+	"github.com/bitofbytes-io/dined/internal/testutil"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -22,40 +23,11 @@ func postgresStore(t *testing.T) *Store {
 
 func postgresStoreWithTracer(t *testing.T, tracer pgx.QueryTracer) *Store {
 	t.Helper()
-	databaseURL := os.Getenv("DINED_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("set DINED_TEST_DATABASE_URL to run PostgreSQL tests")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	config := testutil.PostgresConfig(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
-	admin, err := pgx.Connect(ctx, databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := ensureTestPgcrypto(ctx, admin); err != nil {
-		_ = admin.Close(ctx)
-		t.Fatal(err)
-	}
-	schema := "dined_test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
-	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
-		_ = admin.Close(ctx)
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		defer func() { _ = admin.Close(ctx) }()
-		if _, err := admin.Exec(ctx, "DROP SCHEMA "+schema+" CASCADE"); err != nil {
-			t.Error(err)
-		}
-	})
-	config, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
 	config.MaxConns = 1
 	config.ConnConfig.Tracer = tracer
-	config.ConnConfig.RuntimeParams["search_path"] = schema + ",public"
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		t.Fatal(err)
@@ -76,20 +48,6 @@ func postgresStoreWithTracer(t *testing.T, tracer pgx.QueryTracer) *Store {
 		}
 	}
 	return New(pool)
-}
-
-// ensureTestPgcrypto installs pgcrypto once in public so migration 001's
-// CREATE EXTENSION IF NOT EXISTS is a no-op. Otherwise test packages running
-// in parallel race to create it in their own schemas. The lock key matches
-// the migrate package's tests.
-func ensureTestPgcrypto(ctx context.Context, conn *pgx.Conn) error {
-	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext('dined_test_pgcrypto'))"); err != nil {
-			return err
-		}
-		_, err := tx.Exec(ctx, "CREATE EXTENSION IF NOT EXISTS pgcrypto SCHEMA public")
-		return err
-	})
 }
 
 func createPostgresVisit(t *testing.T, store *Store) (uuid.UUID, uuid.UUID) {

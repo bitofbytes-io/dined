@@ -128,7 +128,7 @@ func TestRouterWantToTryLogItClearsTheItem(t *testing.T) {
 	people := storePeople(t, store)
 	router, token := newAuthenticatedTestRouter(t, store)
 	priceLevel := 3
-	id, err := store.SaveWantToTry(ctx, model.WantToTryInput{
+	saved, err := store.SaveWantToTry(ctx, model.WantToTryInput{
 		RestaurantName: "Lucky Noodle Bar",
 		Address:        "1 Noodle Way",
 		Category:       "Japanese",
@@ -138,20 +138,20 @@ func TestRouterWantToTryLogItClearsTheItem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	item, err := store.WantToTryItem(ctx, *id)
+	item, err := store.WantToTryItem(ctx, saved.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	list := getWithSession(router, token, "/want-to-try").Body.String()
-	if !strings.Contains(list, `href="/log?want_to_try=`+id.String()+`">Log it</a>`) || !strings.Contains(list, `action="/want-to-try/`+id.String()+`/delete"`) {
+	if !strings.Contains(list, `href="/log?want_to_try=`+saved.ID.String()+`">Log it</a>`) || !strings.Contains(list, `action="/want-to-try/`+saved.ID.String()+`/delete"`) {
 		t.Fatalf("list should offer Log it and Remove:\n%s", list)
 	}
 
-	logPage := getWithSession(router, token, "/log?want_to_try="+id.String()).Body.String()
+	logPage := getWithSession(router, token, "/log?want_to_try="+saved.ID.String()).Body.String()
 	for _, want := range []string{
 		"From Want to Try · Caleb&#39;s idea",
-		`name="want_to_try" value="` + id.String() + `"`,
+		`name="want_to_try" value="` + saved.ID.String() + `"`,
 		`name="restaurant_id" value="` + item.Restaurant.ID.String() + `"`,
 		`name="restaurant_name" list="restaurant-options" placeholder="Search or add restaurant" value="Lucky Noodle Bar"`,
 		`name="address" placeholder="Optional" value="1 Noodle Way"`,
@@ -167,12 +167,12 @@ func TestRouterWantToTryLogItClearsTheItem(t *testing.T) {
 	form := pickForm(people, "Lucky Noodle Bar", people[2].ID.String())
 	form.Set("restaurant_id", item.Restaurant.ID.String())
 	form.Set("address", "1 Noodle Way")
-	form.Set("want_to_try", id.String())
+	form.Set("want_to_try", saved.ID.String())
 	rec := postForm(router, token, "/visits", form)
-	if location := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || location != "/want-to-try?logged="+id.String() {
+	if location := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || location != "/want-to-try?logged="+saved.ID.String() {
 		t.Fatalf("log it = %d %q, want a redirect back to the list", rec.Code, location)
 	}
-	after := getWithSession(router, token, "/want-to-try?logged="+id.String()).Body.String()
+	after := getWithSession(router, token, "/want-to-try?logged="+saved.ID.String()).Body.String()
 	if !strings.Contains(after, "Logged Lucky Noodle Bar. It&#39;s off the Want to Try list.") || strings.Contains(after, "data-want-to-try-row") {
 		t.Fatalf("list after logging:\n%s", after)
 	}
@@ -195,11 +195,11 @@ func TestRouterWantToTryLogItSwitchedToAnotherRestaurant(t *testing.T) {
 	store := repository.NewMemoryStore()
 	people := storePeople(t, store)
 	router, token := newAuthenticatedTestRouter(t, store)
-	id, err := store.SaveWantToTry(ctx, model.WantToTryInput{RestaurantName: "Lucky Noodle Bar", Address: "1 Noodle Way"})
+	saved, err := store.SaveWantToTry(ctx, model.WantToTryInput{RestaurantName: "Lucky Noodle Bar", Address: "1 Noodle Way"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	item, err := store.WantToTryItem(ctx, *id)
+	item, err := store.WantToTryItem(ctx, saved.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +213,7 @@ func TestRouterWantToTryLogItSwitchedToAnotherRestaurant(t *testing.T) {
 	hank := findRestaurant(t, store, "Hank")
 	form := pickForm(people, hank.Name, "everybody")
 	form.Set("restaurant_id", hank.ID.String())
-	form.Set("want_to_try", id.String())
+	form.Set("want_to_try", saved.ID.String())
 	rec := postForm(router, token, "/visits", form)
 	if location := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || !strings.HasPrefix(location, "/dines") {
 		t.Fatalf("switched dine = %d %q, want /dines rather than a Want to Try notice about another place", rec.Code, location)
@@ -225,14 +225,14 @@ func TestRouterWantToTryRemove(t *testing.T) {
 	store := repository.NewMemoryStore()
 	router, token := newAuthenticatedTestRouter(t, store)
 	hank := findRestaurant(t, store, "Hank")
-	id, err := store.SaveWantToTry(ctx, model.WantToTryInput{RestaurantID: &hank.ID})
+	saved, err := store.SaveWantToTry(ctx, model.WantToTryInput{RestaurantID: &hank.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if rec := postForm(router, token, "/want-to-try/not-an-id/delete", url.Values{}); rec.Code != http.StatusBadRequest {
 		t.Fatalf("bad id delete = %d, want 400", rec.Code)
 	}
-	rec := postForm(router, token, "/want-to-try/"+id.String()+"/delete", url.Values{})
+	rec := postForm(router, token, "/want-to-try/"+saved.ID.String()+"/delete", url.Values{})
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/want-to-try" {
 		t.Fatalf("delete = %d %q", rec.Code, rec.Header().Get("Location"))
 	}
@@ -244,5 +244,39 @@ func TestRouterWantToTryRemove(t *testing.T) {
 	}
 	if body := getPublic(router, "/want-to-try").Body.String(); !strings.Contains(body, "Nothing on the list yet.") || strings.Contains(body, "Find a place") {
 		t.Fatalf("logged-out empty list:\n%s", body)
+	}
+}
+
+func TestWantToTryClosedSaveAndReopen(t *testing.T) {
+	store := repository.NewMemoryStore()
+	router, token := newAuthenticatedTestRouter(t, store)
+	r := findRestaurant(t, store, "Hank")
+	edit := model.RestaurantInput{Name: r.Name, Closed: true}
+	if err := store.UpdateRestaurant(t.Context(), r.ID, edit); err != nil {
+		t.Fatal(err)
+	}
+	form := url.Values{"google_place_id": {*r.GooglePlaceID}, "restaurant_name": {r.Name}}
+	rec := postForm(router, token, "/want-to-try", form)
+	if rec.Code != http.StatusSeeOther || !strings.Contains(getPublic(router, rec.Header().Get("Location")).Body.String(), "if it reopens") {
+		t.Fatal("missing hidden save notice")
+	}
+	req := newFormRequest("/want-to-try", form)
+	setSameOrigin(req)
+	req.AddCookie(&http.Cookie{Name: middleware.CookieName, Value: token})
+	req.Header.Set("X-Dined-Want-To-Try-Sheet", "1")
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent || rec.Header().Get("X-Dined-Restaurant-Closed") != "1" {
+		t.Fatalf("missing closed signal: %d %v", rec.Code, rec.Header())
+	}
+	if count, err := store.CountWantToTry(t.Context()); err != nil || count != 0 {
+		t.Fatalf("closed count: %d %v", count, err)
+	}
+	edit.Closed = false
+	if err := store.UpdateRestaurant(t.Context(), r.ID, edit); err != nil {
+		t.Fatal(err)
+	}
+	if count, err := store.CountWantToTry(t.Context()); err != nil || count != 1 {
+		t.Fatalf("reopened count: %d %v", count, err)
 	}
 }

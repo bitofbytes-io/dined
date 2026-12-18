@@ -38,6 +38,9 @@ func (s *Store) YearInReview(ctx context.Context, year int) (model.YearInReview,
 		return review, fmt.Errorf("year visits by month: %w", err)
 	}
 	rows.Close()
+	if review.TotalVisits == 0 {
+		return review, nil
+	}
 
 	// A restaurant is new when its first visit ever falls in the year.
 	if err := s.pool.QueryRow(ctx, `

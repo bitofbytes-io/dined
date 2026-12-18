@@ -56,45 +56,21 @@ func (m *MemoryStore) CountVisits(_ context.Context, filter model.VisitFilter) (
 func (m *MemoryStore) VisitFilterOptions(context.Context) (model.VisitFilterOptions, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	cuisines, cities := map[string]string{}, map[string]string{}
+	cuisines, cities := model.FilterValues{}, model.FilterValues{}
 	years := map[int]bool{}
-	keep := func(values map[string]string, value *string) {
-		trimmed := strings.TrimSpace(valueOrEmpty(value))
-		if trimmed == "" {
-			return
-		}
-		key := strings.ToLower(trimmed)
-		if existing, ok := values[key]; !ok || trimmed < existing {
-			values[key] = trimmed
-		}
-	}
 	for _, visit := range m.visits {
-		keep(cuisines, visit.Restaurant.Category)
-		keep(cities, visit.Restaurant.City)
+		cuisines.Add(visit.Restaurant.Category)
+		cities.Add(visit.Restaurant.City)
 		years[visitYear(visit)] = true
 	}
 	var options model.VisitFilterOptions
-	options.Cuisines = sortedValues(cuisines)
-	options.Cities = sortedValues(cities)
+	options.Cuisines = cuisines.Sorted()
+	options.Cities = cities.Sorted()
 	for year := range years {
 		options.Years = append(options.Years, year)
 	}
 	sort.Sort(sort.Reverse(sort.IntSlice(options.Years)))
 	return options, nil
-}
-
-// sortedValues returns the spellings in values ordered by their lowercase keys.
-func sortedValues(values map[string]string) []string {
-	keys := make([]string, 0, len(values))
-	for key := range values {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	sorted := make([]string, len(keys))
-	for i, key := range keys {
-		sorted[i] = values[key]
-	}
-	return sorted
 }
 
 // matchingVisits copies the visits that match filter, in no particular order. Callers hold the lock.
@@ -207,4 +183,15 @@ func sortVisitsNewestFirst(visits []model.Visit) {
 		}
 		return visits[i].VisitedAt.After(visits[j].VisitedAt)
 	})
+}
+
+func (m *MemoryStore) VisitBelongsToRestaurant(_ context.Context, visitID, restaurantID uuid.UUID) (bool, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, v := range m.visits {
+		if v.ID == visitID {
+			return v.Restaurant.ID == restaurantID, nil
+		}
+	}
+	return false, nil
 }

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/google/uuid"
 )
 
 const (
@@ -18,6 +20,10 @@ const (
 func (in VisitInput) Validate() error {
 	_, err := in.Prepare(context.Background())
 	return err
+}
+
+func ValidRating(rating float64) bool {
+	return rating >= 0 && rating <= 10 && rating*2 == float64(int(rating*2))
 }
 
 func (in VisitInput) validateFields() error {
@@ -33,15 +39,13 @@ func (in VisitInput) validateFields() error {
 	if in.PriceLevel < 1 || in.PriceLevel > 4 {
 		return errors.New("price level must be between 1 and 4")
 	}
-	validRatings := 0
+	if len(in.Ratings) == 0 {
+		return errors.New("at least one rating is required")
+	}
 	for _, rating := range in.Ratings {
-		if rating < 0 || rating > 10 || rating*2 != float64(int(rating*2)) {
+		if !ValidRating(rating) {
 			return errors.New("ratings must use 0.5 increments between 0 and 10")
 		}
-		validRatings++
-	}
-	if validRatings == 0 {
-		return errors.New("at least one rating is required")
 	}
 	if err := validateGoogleRatingAndPriceLevel(in.GoogleMetadata.GoogleRating, in.GoogleMetadata.GooglePriceLevel); err != nil {
 		return err
@@ -49,15 +53,15 @@ func (in VisitInput) validateFields() error {
 	if len(in.KeepPhotoIDs)+len(in.Photos) > MaxVisitPhotos {
 		return fmt.Errorf("dine photos must be %d or fewer", MaxVisitPhotos)
 	}
-	seenPhotoIDs := map[string]bool{}
+	seenPhotoIDs := map[uuid.UUID]bool{}
 	for _, id := range in.KeepPhotoIDs {
-		if id.String() == "00000000-0000-0000-0000-000000000000" {
+		if id == uuid.Nil {
 			return errors.New("photo id is required")
 		}
-		if seenPhotoIDs[id.String()] {
+		if seenPhotoIDs[id] {
 			return errors.New("photo ids must be unique")
 		}
-		seenPhotoIDs[id.String()] = true
+		seenPhotoIDs[id] = true
 	}
 	return nil
 }

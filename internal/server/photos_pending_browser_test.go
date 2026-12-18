@@ -200,13 +200,13 @@ func writePickPhoto(t *testing.T) string {
 func openEditPageByBoost(serverURL, token string, visitID uuid.UUID) []chromedp.Action[chromedp.Void] {
 	link := css(`a[href^="/visits/` + visitID.String() + `/edit"]`)
 	return []chromedp.Action[chromedp.Void]{
-		enableNetwork(),
-		chromedp.Navigate(serverURL + "/health"),
-		setSessionCookie(serverURL, token),
-		chromedp.Navigate(serverURL + "/dines"),
+		openSignedIn(serverURL, token, "/dines"),
 		chromedp.WaitVisible(link),
-		chromedp.Evaluate[chromedp.Void](`window.__boostMarker = true`),
+		// A visible form can precede HTMX binding its navigation links.
+		chromedp.Evaluate[chromedp.Void](`window.__boostMarker = true;
+			document.addEventListener("htmx:afterSettle", () => window.__editReady = true, {once: true});`),
 		chromedp.Click(link),
+		chromedp.Poll[chromedp.Void](`window.__editReady === true`),
 		chromedp.WaitVisible(css(`[data-photo-submit]`)),
 	}
 }

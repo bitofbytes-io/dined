@@ -11,6 +11,7 @@ import (
 	"github.com/bitofbytes-io/dined/internal/model"
 	"github.com/bitofbytes-io/dined/internal/repository"
 	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/kb"
 )
 
 func TestSearchRemoveCancelDoesNotDeleteRestaurant(t *testing.T) {
@@ -33,24 +34,16 @@ func TestSearchRemoveCancelDoesNotDeleteRestaurant(t *testing.T) {
 	// app.js handles the delete dialog.
 	browserCtx := newBrowser(t, 20*time.Second)
 
-	var dialogOpen bool
 	err := chromedp.Do(browserCtx,
-		enableNetwork(),
-		chromedp.Navigate(server.URL+"/health"),
-		setSessionCookie(server.URL, token),
-		chromedp.Navigate(server.URL+"/search?q=Amigos"),
+		openSignedIn(server.URL, token, "/search?q=Amigos"),
 		chromedp.WaitVisible(css(`.history-remove-button`)),
 		chromedp.Click(css(`.history-remove-button`)),
 		chromedp.WaitVisible(css(`#delete-dine-modal[open]`)),
 		chromedp.Click(css(`#delete-dine-cancel-button`)),
-		chromedp.Sleep(150*time.Millisecond),
-		evalInto(`document.getElementById("delete-dine-modal").open`, &dialogOpen),
+		chromedp.Poll[chromedp.Void](`!document.getElementById("delete-dine-modal").open`),
 	)
 	if err != nil {
 		t.Fatal(err)
-	}
-	if dialogOpen {
-		t.Fatal("delete dialog stayed open after cancel")
 	}
 	if got := deletePosts.Load(); got != 0 {
 		t.Fatalf("cancel posted to delete endpoint %d time(s), want 0", got)
@@ -121,7 +114,7 @@ func TestLogFormPickingRestaurantReplacesOtherGooglePlace(t *testing.T) {
 	browserCtx := newBrowser(t, 20*time.Second)
 
 	// The "Log this dine" link for Hank's Downtown Diner's Google result.
-	logURL := server.URL + "/log?restaurant_name=Hank%27s+Downtown+Diner&address=101+Main+Street&city=Raleigh" +
+	logPath := "/log?restaurant_name=Hank%27s+Downtown+Diner&address=101+Main+Street&city=Raleigh" +
 		"&google_place_id=demo-hanks&phone=919-555-0100&website=https%3A%2F%2Fhanks.example&google_rating=4.3" +
 		"&google_price_level=2&latitude=35.779600&longitude=-78.638200&category=American&price_level=2"
 	// dinedType sets a field as a datalist pick does: the whole value, then an input event.
@@ -148,10 +141,7 @@ func TestLogFormPickingRestaurantReplacesOtherGooglePlace(t *testing.T) {
 	var unmatchedCity string
 	var picked, unpicked, patio, backToCorner fields
 	err := chromedp.Do(browserCtx,
-		enableNetwork(),
-		chromedp.Navigate(server.URL+"/health"),
-		setSessionCookie(server.URL, token),
-		chromedp.Navigate(logURL),
+		openSignedIn(server.URL, token, logPath),
 		chromedp.WaitVisible(css(`[data-log-form]`)),
 		chromedp.Evaluate[chromedp.Void](helpers),
 		// The name alone doesn't match while Google's address is still filled in.
@@ -195,5 +185,50 @@ func TestLogFormPickingRestaurantReplacesOtherGooglePlace(t *testing.T) {
 	}
 	if corner := visits[0].Restaurant; corner.GooglePlaceID != nil || corner.Phone != nil || corner.Latitude != nil {
 		t.Fatalf("Corner Noodles gained Google details: %#v", corner)
+	}
+}
+
+func TestLogRestoredAddressKeepsSelectedPlace(t *testing.T) {
+	store := repository.NewMemoryStore()
+	for _, place := range []string{"first", "second"} {
+		createVisit(t, store, model.VisitInput{RestaurantName: "Twins", Address: "1 Main", GooglePlaceID: place, VisitedAt: time.Now().Add(-24 * time.Hour)})
+	}
+	options, err := store.Restaurants(t.Context(), "Twins")
+	if err != nil || len(options) != 2 {
+		t.Fatalf("suggestions: %v, %v", options, err)
+	}
+	want := options[1]
+	router, token := newAuthenticatedTestRouter(t, store)
+	server := httptest.NewServer(router)
+	t.Cleanup(server.Close)
+	browser := newBrowser(t, 20*time.Second)
+	var id, place, unlistedID, unlistedPlace string
+	if err := chromedp.Do(browser,
+		openSignedIn(server.URL, token, "/log?restaurant_name=Twins&address=1+Main&google_place_id="+*want.GooglePlaceID+"&price_level=2"),
+		chromedp.WaitVisible(css("[data-log-form]")),
+		// Simulate the selected place falling outside the suggestion limit.
+		chromedp.Evaluate[chromedp.Void](`window.savedOption = document.querySelector('#restaurant-options [data-google-place-id="`+*want.GooglePlaceID+`"]'); savedOption.remove()`),
+		chromedp.SendKeys(css("input[name=address]"), "x"+kb.Backspace),
+		evalInto("document.querySelector('input[name=restaurant_id]').value", &unlistedID),
+		evalInto("document.querySelector('input[name=google_place_id]').value", &unlistedPlace),
+		chromedp.Evaluate[chromedp.Void]("document.getElementById('restaurant-options').append(savedOption)"),
+		chromedp.SendKeys(css("input[name=address]"), "x"+kb.Backspace),
+		evalInto("document.querySelector('input[name=restaurant_id]').value", &id),
+		evalInto("document.querySelector('input[name=google_place_id]').value", &place),
+		chromedp.SendKeys(css("[data-half-step-rating]"), "8"),
+		chromedp.Click(css("[data-log-submit]")),
+		chromedp.Poll[chromedp.Void]("location.pathname === '/dines'"),
+	); err != nil {
+		t.Fatal(err)
+	}
+	if unlistedID != "" || unlistedPlace != *want.GooglePlaceID {
+		t.Fatalf("unlisted place replaced: %q, %q", unlistedID, unlistedPlace)
+	}
+	if id != want.ID.String() || place != *want.GooglePlaceID {
+		t.Fatalf("form chose %s / %s, want %s / %s", id, place, want.ID, *want.GooglePlaceID)
+	}
+	visits, err := store.Visits(t.Context(), 1)
+	if err != nil || len(visits) != 1 || visits[0].Restaurant.ID != want.ID || visits[0].VisitedAt.Before(time.Now().Add(-time.Hour)) {
+		t.Fatalf("wrong saved visit: %v, %v", visits, err)
 	}
 }

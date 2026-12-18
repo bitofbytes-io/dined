@@ -2,8 +2,17 @@
 {{template "top" .}}
 <main class="page-band order-page">
   {{with .Restaurant}}
-  {{if .GooglePlaceID}}<form id="restaurant-google-refresh-form" method="post" action="/restaurants/{{.ID}}/google-refresh">{{with $.ReturnVisitID}}<input type="hidden" name="return_visit_id" value="{{.}}">{{end}}</form>{{end}}
+  {{$fields := $.RestaurantFields}}
+  {{$legacy := not ($fields.Has "updated_at")}}
+  {{$stale := and (not $legacy) (ne ($fields.Get "updated_at") .EditVersion)}}
+  {{if and .GooglePlaceID (not $stale)}}<form id="restaurant-google-refresh-form" method="post" action="/restaurants/{{.ID}}/google-refresh">{{with $.ReturnVisitID}}<input type="hidden" name="return_visit_id" value="{{.}}">{{end}}</form>{{end}}
   <form class="wide-ticket log-form order-pad console-pad" method="post" action="/restaurants/{{.ID}}">
+    <input type="hidden" name="updated_at" value="{{if $legacy}}{{.EditVersion}}{{else}}{{$fields.Get "updated_at"}}{{end}}">
+    {{if or $legacy $stale}}
+      <p role="alert">{{if $legacy}}This older form could not check for earlier changes.{{else}}This draft may be out of date.{{end}}
+        <a href="/restaurants/{{.ID}}/edit{{with $.ReturnVisitID}}?return_visit_id={{.}}{{end}}" hx-boost="false" target="_blank" rel="noopener">Open the latest version in a new tab</a> to compare {{if $legacy}}before saving{{else}}and reapply your changes{{end}}.
+      </p>
+    {{end}}
     <div class="section-head console-head">
       <div><h1>Edit Restaurant</h1>{{if .GooglePlaceID}}<p>Google place: {{str .GooglePlaceID}}</p>{{end}}</div>
       <a class="secondary-button" href="/restaurants/{{.ID}}">Cancel</a>
@@ -11,22 +20,27 @@
     {{with $.ReturnVisitID}}<input type="hidden" name="return_visit_id" value="{{.}}">{{end}}
     <section class="form-section restaurant-console">
       <div class="form-grid restaurant-edit-grid">
-        <label>Restaurant<input name="restaurant_name" value="{{.Name}}" required></label>
-        <label>Category<input name="category" placeholder="American, Southern, Sushi..." value="{{str .Category}}"></label>
-        <label>Address<input name="address" placeholder="Optional" value="{{str .Address}}"></label>
-        <label>City<input name="city" placeholder="Optional" value="{{str .City}}"></label>
-        <label>Phone<input name="phone" placeholder="Optional" value="{{str .Phone}}"></label>
-        <label>Website<input name="website" type="url" placeholder="https://example.com" value="{{str .Website}}"></label>
-        <label>Google Rating<input name="google_rating" type="number" min="0" max="5" step="0.1" inputmode="decimal" placeholder="0-5" value="{{floatInput .GoogleRating}}"></label>
-        <label>Google Price<select name="google_price_level"><option></option><option value="1" {{if eq (intValue .GooglePriceLevel) 1}}selected{{end}}>$</option><option value="2" {{if eq (intValue .GooglePriceLevel) 2}}selected{{end}}>$$</option><option value="3" {{if eq (intValue .GooglePriceLevel) 3}}selected{{end}}>$$$</option><option value="4" {{if eq (intValue .GooglePriceLevel) 4}}selected{{end}}>$$$$</option></select></label>
+        <label>Restaurant<input name="restaurant_name" value="{{$fields.Get "restaurant_name"}}" required></label>
+        <label>Category<input name="category" placeholder="American, Southern, Sushi..." value="{{$fields.Get "category"}}"></label>
+        <label>Address<input name="address" placeholder="Optional" value="{{$fields.Get "address"}}"></label>
+        <label>City<input name="city" placeholder="Optional" value="{{$fields.Get "city"}}"></label>
+        <label>Phone<input name="phone" placeholder="Optional" value="{{$fields.Get "phone"}}"></label>
+        <label>Website<input name="website" type="url" placeholder="https://example.com" value="{{$fields.Get "website"}}"></label>
+        <label>Google Rating<input name="google_rating" type="number" min="0" max="5" step="0.1" inputmode="decimal" placeholder="0-5" value="{{$fields.Get "google_rating"}}"></label>
+        <label>Google Price<select name="google_price_level"><option></option><option value="1" {{if eq ($fields.Get "google_price_level") "1"}}selected{{end}}>$</option><option value="2" {{if eq ($fields.Get "google_price_level") "2"}}selected{{end}}>$$</option><option value="3" {{if eq ($fields.Get "google_price_level") "3"}}selected{{end}}>$$$</option><option value="4" {{if eq ($fields.Get "google_price_level") "4"}}selected{{end}}>$$$$</option></select></label>
       </div>
     </section>
     <div class="form-actions console-actions">
       <div>{{with $.ReturnVisitID}}<a class="secondary-button" href="/visits/{{.}}/edit">Return to Edit Dine</a>{{end}}</div>
-      <div class="section-actions"><label class="inline-check"><input type="checkbox" name="is_chain" value="true" {{if .IsChain}}checked{{end}}> Mark as chain</label><label class="inline-check"><input type="checkbox" name="closed" value="true" {{if .ClosedAt}}checked{{end}}> Permanently closed{{with .ClosedAt}} since {{calendarDate .}}{{end}}</label>{{if .GooglePlaceID}}<button class="secondary-button" type="submit" form="restaurant-google-refresh-form">Refresh Google Info</button>{{end}}<button class="primary-button">Save Restaurant</button></div>
+      <div class="section-actions">
+        <label class="inline-check"><input type="checkbox" name="is_chain" value="true" {{if eq ($fields.Get "is_chain") "true"}}checked{{end}}> Mark as chain</label>
+        <label class="inline-check"><input type="checkbox" name="closed" value="true" {{if eq ($fields.Get "closed") "true"}}checked{{end}}> Permanently closed{{with .ClosedAt}} since {{calendarDate .}}{{end}}</label>
+        {{if and .GooglePlaceID (not $stale)}}<button class="secondary-button" type="submit" form="restaurant-google-refresh-form">Refresh Google Info</button>{{end}}
+        <button class="primary-button"{{if $stale}} disabled{{end}}>Save Restaurant</button>
+      </div>
     </div>
   </form>
-  {{if not .HasGooglePlace}}
+  {{if not (or .HasGooglePlace $stale)}}
   <section class="wide-ticket place-finder" id="link-google-place">
     <h2>Link to Google place</h2>
     <p class="place-finder-help">Link this restaurant to its Google place to fill in the address, phone, website and rating. Google's values replace the ones saved here.</p>

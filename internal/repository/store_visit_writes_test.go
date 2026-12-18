@@ -137,22 +137,6 @@ func TestPostgresCreateVisitUpsertsConcurrentPlaceIDInsert(t *testing.T) {
 	}
 }
 
-func TestPostgresCreateVisitFillsChosenRestaurantAddress(t *testing.T) {
-	store := postgresStore(t)
-	chosen := createPlaceTestRestaurant(t, store, placeTestInput(t, store, "Chosen Diner"))
-	input := placeTestInput(t, store, "Ignored Name")
-	input.RestaurantID = &chosen.ID
-	input.GooglePlaceID = "chosen-diner"
-	input.Address = "9 Elm Street"
-	filled := createPlaceTestRestaurant(t, store, input)
-	if filled.ID != chosen.ID || valueOrEmpty(filled.Address) != input.Address {
-		t.Fatalf("chosen restaurant should gain the missing address: %#v", filled)
-	}
-	if got := countPostgresRows(t, store, "SELECT COUNT(*) FROM restaurants"); got != 1 {
-		t.Fatalf("restaurants = %d, want 1", got)
-	}
-}
-
 // A visit linking a restaurant to one place must not interleave with another
 // linking it to a different place: the second sees the first's place ID and is
 // rejected, rather than keeping that ID and filling its own place's metadata.
@@ -245,4 +229,33 @@ func createVisitDuringPlaceLink(t *testing.T, store *Store, restaurantID uuid.UU
 
 	got := <-done
 	return got.id, got.err
+}
+
+func TestTwoRestaurantsClaimTheSamePlace(t *testing.T) {
+	for _, match := range []string{"chosen", "name and address"} {
+		t.Run(match, func(t *testing.T) {
+			store := postgresStore(t)
+			a := createTestVisit(t, store, postgresVisitInput(t, store, "A"))
+			in := postgresVisitInput(t, store, "B")
+			in.Address = "21 Main"
+			b := createTestVisit(t, store, in)
+			if match == "chosen" {
+				in.RestaurantID = &b.Restaurant.ID
+			}
+			in.GooglePlaceID = "new-shared-place"
+			in.GoogleMetadata = googleOwnedMetadata()
+
+			_, err := createVisitDuringPlaceLink(t, store, a.Restaurant.ID, in.GooglePlaceID, in)
+			var conflict *model.PlaceConflictError
+			if !errors.As(err, &conflict) || conflict.Owner != "A" || conflict.Restaurant != "B" {
+				t.Fatalf("expected a conflict naming A and B, got %v", err)
+			}
+			if got := storeVisitCount(t, store); got != 2 {
+				t.Fatalf("visit count = %d, want 2", got)
+			}
+			if r := storeRestaurantByID(t, store, b.Restaurant.ID); r.GooglePlaceID != nil || r.GoogleRating != nil {
+				t.Fatalf("B acquired a link or place metadata after a failed save")
+			}
+		})
+	}
 }

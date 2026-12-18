@@ -2,6 +2,7 @@ package handler
 
 import (
 	"errors"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -16,6 +17,15 @@ const ratingFieldPrefix = "rating_"
 
 // errInvalidPicker means the picker form value is neither Everybody nor a UUID.
 var errInvalidPicker = errors.New("invalid picker")
+
+// prepareVisitForm parses and validates a save, including any photo uploads.
+func prepareVisitForm(r *http.Request) (model.VisitInput, error) {
+	input, err := parseVisitForm(r.Form, r.PostForm)
+	if err != nil {
+		return model.VisitInput{}, err
+	}
+	return input.Prepare(r.Context())
+}
 
 // parseVisitForm turns a submitted dine form into a VisitInput. Single-value
 // fields come from form (body values win over the query string, as with

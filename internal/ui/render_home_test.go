@@ -7,13 +7,6 @@ import (
 	"testing"
 )
 
-func TestRenderHomeHasNoPickerTurn(t *testing.T) {
-	rendered := renderPage(t, "home", PageData{})
-	if strings.Contains(rendered, "Next Up") {
-		t.Fatalf("rendered home still shows a picker turn:\n%s", rendered)
-	}
-}
-
 func TestRenderHomeHeroUsesArrowSignForBothAudiences(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
@@ -27,6 +20,9 @@ func TestRenderHomeHeroUsesArrowSignForBothAudiences(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			rendered := renderPage(t, "home", PageData{Authenticated: tc.authenticated})
 			requireFragments(t, rendered, tc.want)
+			if strings.Contains(rendered, "Next Up") {
+				t.Fatal("home still shows a picker turn")
+			}
 			if strings.Contains(rendered, tc.other) || strings.Contains(rendered, "public-badge-link") {
 				t.Fatalf("rendered home shows the other audience's hero button:\n%s", rendered)
 			}

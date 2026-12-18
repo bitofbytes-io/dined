@@ -20,6 +20,10 @@ func TestVisitInputValidate(t *testing.T) {
 	}{
 		{"half point", func(in *VisitInput) { in.Ratings[person] = 8.5 }, ""},
 		{"zero rating", func(in *VisitInput) { in.Ratings[person] = 0 }, ""},
+		{"quarter point", func(in *VisitInput) { in.Ratings[person] = 8.25 }, "ratings must use 0.5 increments between 0 and 10"},
+		{"low", func(in *VisitInput) { in.Ratings[person] = -0.5 }, "ratings must use 0.5 increments between 0 and 10"},
+		{"high", func(in *VisitInput) { in.Ratings[person] = 10.5 }, "ratings must use 0.5 increments between 0 and 10"},
+		{"NaN", func(in *VisitInput) { in.Ratings[person] = math.NaN() }, "ratings must use 0.5 increments between 0 and 10"},
 		{"no ratings", func(in *VisitInput) { clear(in.Ratings) }, "at least one rating is required"},
 		{"five dollar price", func(in *VisitInput) { in.PriceLevel = 5 }, "price level must be between 1 and 4"},
 		{"Google metadata", func(in *VisitInput) {
@@ -70,24 +74,18 @@ func TestVisitInputValidate(t *testing.T) {
 	}
 }
 
-func TestRestaurantInputValidateRequiresName(t *testing.T) {
-	err := RestaurantInput{}.Validate()
-	if err == nil {
-		t.Fatal("expected validation error")
-	}
-}
-
-func TestRestaurantInputValidateRejectsInvalidGoogleRating(t *testing.T) {
-	rating := 5.5
-	err := RestaurantInput{Name: "Hank's", GoogleRating: &rating}.Validate()
-	if err == nil {
-		t.Fatal("expected validation error")
-	}
-}
-
-func TestRestaurantInputValidateRejectsNaNGoogleRating(t *testing.T) {
-	nan := math.NaN()
-	if err := (RestaurantInput{Name: "Hank's", GoogleRating: &nan}).Validate(); err == nil {
-		t.Fatal("expected validation error")
+func TestRestaurantInputValidate(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		rating *float64
+		valid  bool
+	}{
+		{"", nil, false}, {"Hank's", new(5.5), false}, {"Hank's", new(math.NaN()), false},
+		{"Hank's", new(0.0), true}, {"Hank's", new(5.0), true},
+	} {
+		err := (RestaurantInput{Name: tc.name, GoogleRating: tc.rating}).Validate()
+		if (err == nil) != tc.valid {
+			t.Errorf("Validate(%q,%v) = %v, want valid=%t", tc.name, tc.rating, err, tc.valid)
+		}
 	}
 }

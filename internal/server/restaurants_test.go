@@ -4,10 +4,13 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/bitofbytes-io/dined/internal/model"
 	"github.com/bitofbytes-io/dined/internal/repository"
+	"github.com/bitofbytes-io/dined/internal/testutil"
+	"golang.org/x/net/html"
 )
 
 func TestRouterDeletesUnvisitedRestaurantAndPreservesSearch(t *testing.T) {
@@ -94,5 +97,93 @@ func TestRouterRestaurantEditReturnNavigation(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func restaurantSaveEnabled(t *testing.T, form *html.Node) bool {
+	t.Helper()
+	for n := range form.Descendants() {
+		if n.Data == "button" && testutil.Text(n) == "Save Restaurant" {
+			return !testutil.HasAttr(n, "disabled")
+		}
+	}
+	t.Fatal("missing Save Restaurant button")
+	return false
+}
+
+func TestRestaurantEditKeepsRejectedDraft(t *testing.T) {
+	for _, mode := range []string{"versioned", "legacy"} {
+		t.Run(mode, func(t *testing.T) {
+			store := repository.NewMemoryStore()
+			router, token := newAuthenticatedTestRouter(t, store)
+			r := findRestaurant(t, store, "Hank")
+			path := "/restaurants/" + r.ID.String()
+			form := url.Values{
+				"restaurant_name": {"Edited Diner"}, "address": {"New address"},
+				"google_rating": {"6"}, "closed": {"true"}, "google_place_id": {"forged"},
+			}
+			if mode == "versioned" {
+				edit := getWithSession(router, token, path+"/edit")
+				testutil.CheckFields(t, testutil.Form(t, edit.Body.String(), path), map[string]string{"updated_at": r.EditVersion()})
+				form.Set("updated_at", r.EditVersion())
+			}
+			body := postForm(router, token, path, form).Body.String()
+			rendered := testutil.Form(t, body, path)
+			testutil.CheckFields(t, rendered, map[string]string{
+				"updated_at":      r.EditVersion(),
+				"restaurant_name": "Edited Diner", "address": "New address", "google_rating": "6", "closed": "true", "city": "",
+			})
+			if !strings.Contains(body, "rating from Google must be between 0 and 5") || !strings.Contains(body, "demo-hanks") {
+				t.Error("missing error or saved Google identity")
+			}
+			if strings.Contains(body, "older form") != (mode == "legacy") {
+				t.Error("expected the version warning only for older forms")
+			}
+			if strings.Contains(body, "forged") {
+				t.Error("draft replaced place ID")
+			}
+			got, err := store.Restaurant(t.Context(), r.ID)
+			if err != nil || got == nil || got.Name != r.Name || got.IsClosed() || got.Address == nil || *got.Address != *r.Address {
+				t.Fatalf("stored restaurant changed: %v %v", got, err)
+			}
+			if !restaurantSaveEnabled(t, rendered) {
+				t.Fatal("unchanged restaurant should allow a retry")
+			}
+			form.Set("updated_at", r.EditVersion())
+			form.Set("google_rating", "4")
+			if rec := postForm(router, token, path, form); rec.Code != http.StatusSeeOther {
+				t.Fatalf("corrected draft status = %d", rec.Code)
+			}
+		})
+	}
+}
+
+func TestRestaurantRetryCannotUndoConcurrentClosure(t *testing.T) {
+	store := repository.NewMemoryStore()
+	router, token := newAuthenticatedTestRouter(t, store)
+	r := findRestaurant(t, store, "Hank")
+	path := "/restaurants/" + r.ID.String()
+	draft := url.Values{"updated_at": {r.EditVersion()}, "restaurant_name": {"My draft"}}
+	postRestaurantForm(t, router, token, r, true)
+
+	// Validation reloads the current restaurant. It must not give the old
+	// draft the newer version, even if the user fixes the rejected rating.
+	for _, rating := range []string{"6", "4"} {
+		draft.Set("google_rating", rating)
+		body := postForm(router, token, path, draft).Body.String()
+		form := testutil.Form(t, body, path)
+		testutil.CheckFields(t, form, map[string]string{
+			"updated_at": r.EditVersion(), "restaurant_name": "My draft", "google_rating": rating,
+		})
+		if restaurantSaveEnabled(t, form) {
+			t.Error("stale draft allows submission")
+		}
+		if !strings.Contains(body, "Open the latest version") {
+			t.Fatal("stale draft should direct the editor to the current restaurant")
+		}
+	}
+	got, err := store.Restaurant(t.Context(), r.ID)
+	if err != nil || got == nil || !got.IsClosed() || got.Name != r.Name {
+		t.Fatalf("retry replaced the closed restaurant: %v %v", got, err)
 	}
 }

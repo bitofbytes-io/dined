@@ -91,10 +91,22 @@ func newBrowser(t *testing.T, timeout time.Duration) context.Context {
 		chromedp.DisableGPU,
 		chromedp.Flag("disable-dev-shm-usage", true),
 	)
-	allocCtx, cancelAlloc := chromedp.NewExecAllocator(context.Background(), options...)
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(cancel)
+	allocCtx, cancelAlloc := chromedp.NewExecAllocator(ctx, options...)
 	t.Cleanup(cancelAlloc)
 	browserCtx, cancelBrowser := chromedp.NewContext(allocCtx, chromedp.WithLogf(func(string, ...any) {}))
 	t.Cleanup(cancelBrowser)
+	// The first Do owns Chrome's lifetime. Bound startup and tab attachment
+	// with a timer we can stop before the page interaction timeout starts.
+	startup := time.AfterFunc(45*time.Second, cancel)
+	err := chromedp.Do(browserCtx)
+	if !startup.Stop() {
+		t.Fatal("Chrome did not finish starting and attaching to a tab within 45s")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
 	browserCtx, cancelTimeout := context.WithTimeout(browserCtx, timeout)
 	t.Cleanup(cancelTimeout)
 	return browserCtx
@@ -150,4 +162,13 @@ func isExecutable(path string) bool {
 	}
 	info, err := os.Stat(path)
 	return err == nil && !info.IsDir() && info.Mode()&0o111 != 0
+}
+
+func openSignedIn(base, token, path string) chromedp.Action[chromedp.Void] {
+	return chromedp.Steps(
+		enableNetwork(),
+		chromedp.Navigate(base+"/health"),
+		setSessionCookie(base, token),
+		chromedp.Navigate(base+path),
+	)
 }

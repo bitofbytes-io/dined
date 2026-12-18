@@ -93,22 +93,27 @@ export function syncRestaurantSelection(form) {
     return;
   }
 
-  var option = null;
   var options = restaurantOptions(name.value);
   var currentAddress = address ? address.value.trim() : "";
   if (currentAddress) {
-    for (var i = 0; i < options.length; i += 1) {
-      if ((options[i].dataset.address || "").trim() === currentAddress) {
-        option = options[i];
-        break;
-      }
-    }
-  } else if (options.length === 1) {
-    option = options[0];
+    options = options.filter(function (option) {
+      return (option.dataset.address || "").trim() === currentAddress;
+    });
   }
-  var optionAddress = option ? option.dataset.address || "" : "";
-  if (option && address && address.value && optionAddress && address.value !== optionAddress) {
-    option = null;
+  // A name and address can belong to multiple Google places. Preserve
+  // the explicit place even when it is outside the suggestions.
+  var place = googlePlaceField(form, "google_place_id");
+  var placeID = place ? place.value.trim() : "";
+  var option = options.length === 1 ? options[0] : null;
+  if (placeID) {
+    var exact = options.find(function (candidate) {
+      return candidate.dataset.googlePlaceId === placeID;
+    });
+    // With a prefilled Google result the sole text match can still be a
+    // different branch. A deliberate switch to a different name or address
+    // should continue to replace the old place and its metadata.
+    var original = name.value === name.defaultValue && address && address.value === address.defaultValue;
+    if (exact || (original && option && option.dataset.googlePlaceId)) option = exact;
   }
   if (!option) {
     id.value = "";
@@ -117,7 +122,7 @@ export function syncRestaurantSelection(form) {
   }
 
   id.value = option.dataset.restaurantId || "";
-  if (address && !address.value) address.value = optionAddress;
+  if (address && !address.value) address.value = option.dataset.address || "";
   if (city) city.value = option.dataset.city || "";
   if (id.value !== previousID) useRestaurantPlace(form, option);
   if (category && !category.value) category.value = option.dataset.category || "";

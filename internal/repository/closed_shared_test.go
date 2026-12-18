@@ -22,16 +22,17 @@ func setRestaurantClosed(t *testing.T, store DinerStore, id uuid.UUID, closed bo
 		t.Fatalf("restaurant = %#v, err = %v", restaurant, err)
 	}
 	input := model.RestaurantInput{
-		Name:             restaurant.Name,
-		Address:          valueOrEmpty(restaurant.Address),
-		City:             valueOrEmpty(restaurant.City),
-		Phone:            valueOrEmpty(restaurant.Phone),
-		Website:          valueOrEmpty(restaurant.Website),
-		GoogleRating:     restaurant.GoogleRating,
-		GooglePriceLevel: restaurant.GooglePriceLevel,
-		Category:         valueOrEmpty(restaurant.Category),
-		IsChain:          restaurant.IsChain,
-		Closed:           closed,
+		ExpectedUpdatedAt: &restaurant.UpdatedAt,
+		Name:              restaurant.Name,
+		Address:           valueOrEmpty(restaurant.Address),
+		City:              valueOrEmpty(restaurant.City),
+		Phone:             valueOrEmpty(restaurant.Phone),
+		Website:           valueOrEmpty(restaurant.Website),
+		GoogleRating:      restaurant.GoogleRating,
+		GooglePriceLevel:  restaurant.GooglePriceLevel,
+		Category:          valueOrEmpty(restaurant.Category),
+		IsChain:           restaurant.IsChain,
+		Closed:            closed,
 	}
 	if err := store.UpdateRestaurant(ctx, id, input); err != nil {
 		t.Fatalf("update restaurant closed=%v: %v", closed, err)
@@ -131,7 +132,13 @@ func assertClosedRestaurantsLeaveSpinnerAndWantToTry(t *testing.T, store DinerSt
 
 	// Saving a closed restaurant does not bring it back on the list.
 	closedID := mustRestaurantID(t, store, "Closed Want")
-	saveWantToTry(t, store, model.WantToTryInput{RestaurantID: &closedID})
+	saved, err := store.SaveWantToTry(ctx, model.WantToTryInput{RestaurantID: &closedID})
+	if err != nil || saved.ID != closedWant || !saved.Closed {
+		t.Fatalf("closed save = %v, err = %v", saved, err)
+	}
+	if count, err := store.CountWantToTry(ctx); err != nil || count != 1 {
+		t.Fatalf("open count: %d, err = %v", count, err)
+	}
 	assertSameNames(t, "want to try after saving a closed restaurant", wantToTryNames(t, store), "Open Want")
 
 	// Reopening puts both back.

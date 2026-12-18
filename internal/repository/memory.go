@@ -2,7 +2,6 @@ package repository
 
 import (
 	"context"
-	"strings"
 	"sync"
 	"time"
 
@@ -128,14 +127,6 @@ func valueOrEmpty(value *string) string {
 }
 
 func strPtr(value string) *string {
-	return &value
-}
-
-func strPtrOrNil(value string) *string {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return nil
-	}
 	return &value
 }
 

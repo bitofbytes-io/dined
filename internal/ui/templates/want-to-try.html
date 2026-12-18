@@ -40,8 +40,8 @@
   <form class="wide-ticket want-panel want-add" method="post" action="/want-to-try" hx-boost="false">
     <div>
       <p class="eyebrow">Want to Try</p>
-      <h1>{{.PrefillName}}</h1>
-      {{with .PrefillAddress}}<p class="want-meta">{{.}}</p>{{end}}
+      <h1>{{.WantToTryName}}</h1>
+      {{with .WantToTryAddress}}<p class="want-meta">{{.}}</p>{{end}}
     </div>
     <input type="hidden" name="return_to" value="{{.WantToTryCancelURL}}">
     {{template "want-to-try-place-fields" .WantToTryForm}}
@@ -71,21 +71,12 @@
 {{define "want-to-try-link"}}{{if .On}}<span class="want-on">✓ On Want to Try</span>{{else}}<a class="want-link" href="{{.URL}}" hx-boost="false" data-want-to-try-open data-want-to-try-name="{{.Name}}" data-want-to-try-address="{{.Address}}" aria-label="Add {{.Name}} to Want to Try">+ Want to Try</a>{{end}}{{end}}
 
 {{define "want-to-try-fields"}}
-      <label class="want-field">Whose idea?<select name="suggested_by"><option value="everybody">Everybody</option>{{range .People}}<option value="{{.ID}}" {{if eq $.PrefillPickerID .ID.String}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
-      <label class="want-field"><span>Note <span class="want-optional">(optional)</span></span><input name="note" maxlength="{{wantToTryNoteMax}}" placeholder="Why it's worth a try" autocomplete="off" value="{{.PrefillNotes}}"></label>
+      <label class="want-field">Whose idea?<select name="suggested_by"><option value="everybody">Everybody</option>{{range .People}}<option value="{{.ID}}" {{if eq $.WantToTrySuggester .ID.String}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+      <label class="want-field"><span>Note <span class="want-optional">(optional)</span></span><input name="note" maxlength="{{wantToTryNoteMax}}" placeholder="Why it's worth a try" autocomplete="off" value="{{.WantToTryNote}}"></label>
 {{end}}
 
 {{define "want-to-try-place-fields"}}
-      <input type="hidden" name="restaurant_id" value="{{.Get "restaurant_id"}}" data-want-to-try-field>
-      <input type="hidden" name="restaurant_name" value="{{.Get "restaurant_name"}}" data-want-to-try-field>
-      <input type="hidden" name="address" value="{{.Get "address"}}" data-want-to-try-field>
-      <input type="hidden" name="city" value="{{.Get "city"}}" data-want-to-try-field>
-      <input type="hidden" name="google_place_id" value="{{.Get "google_place_id"}}" data-want-to-try-field>
-      <input type="hidden" name="latitude" value="{{.Get "latitude"}}" data-want-to-try-field>
-      <input type="hidden" name="longitude" value="{{.Get "longitude"}}" data-want-to-try-field>
-      <input type="hidden" name="phone" value="{{.Get "phone"}}" data-want-to-try-field>
-      <input type="hidden" name="website" value="{{.Get "website"}}" data-want-to-try-field>
-      <input type="hidden" name="google_rating" value="{{.Get "google_rating"}}" data-want-to-try-field>
-      <input type="hidden" name="google_price_level" value="{{.Get "google_price_level"}}" data-want-to-try-field>
-      <input type="hidden" name="category" value="{{.Get "category"}}" data-want-to-try-field>
+  {{range placeFieldNames}}
+    <input type="hidden" name="{{.}}" value="{{$.Get .}}" data-want-to-try-field>
+  {{end}}
 {{end}}

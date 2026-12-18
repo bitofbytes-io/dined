@@ -130,23 +130,31 @@ func (m *MemoryStore) resolveRestaurant(input model.VisitInput) (model.Restauran
 		restaurant, _ = m.findRestaurant(input.RestaurantID)
 		return restaurant, nil
 	}
-	if restaurant, ok := m.findRestaurantByInput(input); ok {
-		return restaurant, nil
+	if input.RestaurantID != nil {
+		return model.Restaurant{}, model.ErrRestaurantNotFound
+	}
+	index, err := m.matchRestaurant(input)
+	if err != nil {
+		return model.Restaurant{}, err
+	}
+	if index >= 0 {
+		m.updateRestaurantMetadata(index, input)
+		return m.restaurants[index], nil
 	}
 	now := time.Now()
 	restaurant := model.Restaurant{
 		ID:               uuid.New(),
 		Name:             strings.TrimSpace(input.RestaurantName),
-		Address:          strPtrOrNil(input.Address),
-		City:             strPtrOrNil(input.City),
+		Address:          nullableString(input.Address),
+		City:             nullableString(input.City),
 		Latitude:         floatPtrOrNil(input.GoogleMetadata.Latitude),
 		Longitude:        floatPtrOrNil(input.GoogleMetadata.Longitude),
-		Phone:            strPtrOrNil(input.GoogleMetadata.Phone),
-		Website:          strPtrOrNil(input.GoogleMetadata.Website),
-		GooglePlaceID:    strPtrOrNil(input.GooglePlaceID),
+		Phone:            nullableString(input.GoogleMetadata.Phone),
+		Website:          nullableString(input.GoogleMetadata.Website),
+		GooglePlaceID:    nullableString(input.GooglePlaceID),
 		GoogleRating:     floatPtrOrNil(input.GoogleMetadata.GoogleRating),
 		GooglePriceLevel: intPtrOrNil(input.GoogleMetadata.GooglePriceLevel),
-		Category:         strPtrOrNil(input.Category),
+		Category:         nullableString(input.Category),
 		IsChain:          input.IsChain,
 		CreatedAt:        now,
 		UpdatedAt:        now,
@@ -237,14 +245,17 @@ func (m *MemoryStore) UpdateRestaurant(_ context.Context, id uuid.UUID, input mo
 		if m.restaurants[i].ID != id {
 			continue
 		}
+		if input.ExpectedUpdatedAt != nil && !m.restaurants[i].UpdatedAt.Equal(*input.ExpectedUpdatedAt) {
+			return model.ErrRestaurantChanged
+		}
 		m.restaurants[i].Name = strings.TrimSpace(input.Name)
-		m.restaurants[i].Address = strPtrOrNil(input.Address)
-		m.restaurants[i].City = strPtrOrNil(input.City)
-		m.restaurants[i].Phone = strPtrOrNil(input.Phone)
-		m.restaurants[i].Website = strPtrOrNil(input.Website)
+		m.restaurants[i].Address = nullableString(input.Address)
+		m.restaurants[i].City = nullableString(input.City)
+		m.restaurants[i].Phone = nullableString(input.Phone)
+		m.restaurants[i].Website = nullableString(input.Website)
 		m.restaurants[i].GoogleRating = floatPtrOrNil(input.GoogleRating)
 		m.restaurants[i].GooglePriceLevel = intPtrOrNil(input.GooglePriceLevel)
-		m.restaurants[i].Category = strPtrOrNil(input.Category)
+		m.restaurants[i].Category = nullableString(input.Category)
 		m.restaurants[i].IsChain = input.IsChain
 		switch {
 		case !input.Closed:
@@ -267,11 +278,8 @@ func (m *MemoryStore) ToggleChain(_ context.Context, id uuid.UUID, isChain bool)
 		if m.restaurants[i].ID == id {
 			m.restaurants[i].IsChain = isChain
 			m.restaurants[i].UpdatedAt = time.Now()
-		}
-	}
-	for i := range m.visits {
-		if m.visits[i].Restaurant.ID == id {
-			m.visits[i].Restaurant.IsChain = isChain
+			m.syncRestaurant(m.restaurants[i])
+			break
 		}
 	}
 	return nil
@@ -307,26 +315,30 @@ func (m *MemoryStore) checkChosenRestaurantPlace(chosen model.Restaurant, google
 	return nil
 }
 
-func (m *MemoryStore) findRestaurantByInput(input model.VisitInput) (model.Restaurant, bool) {
+func (m *MemoryStore) matchRestaurant(input model.VisitInput) (int, error) {
 	placeID := strings.TrimSpace(input.GooglePlaceID)
 	name := strings.TrimSpace(input.RestaurantName)
 	address := strings.TrimSpace(input.Address)
-	for i := range m.restaurants {
-		if placeID != "" && m.restaurants[i].GooglePlaceID != nil && *m.restaurants[i].GooglePlaceID == placeID {
-			m.updateRestaurantMetadata(i, input)
-			return m.restaurants[i], true
+	match := -1
+	// A place ID always wins, even if earlier text matches were ambiguous.
+	ambiguous := false
+	for i, r := range m.restaurants {
+		if placeID != "" && r.GooglePlaceID != nil {
+			if *r.GooglePlaceID == placeID {
+				return i, nil
+			}
+			continue
+		}
+		if address != "" && strings.EqualFold(strings.TrimSpace(r.Name), name) &&
+			strings.EqualFold(strings.TrimSpace(valueOrEmpty(r.Address)), address) {
+			ambiguous = match >= 0
+			match = i
 		}
 	}
-	for i := range m.restaurants {
-		if address != "" && m.restaurants[i].Address != nil &&
-			(placeID == "" || m.restaurants[i].GooglePlaceID == nil) &&
-			strings.EqualFold(strings.TrimSpace(m.restaurants[i].Name), name) &&
-			strings.EqualFold(strings.TrimSpace(*m.restaurants[i].Address), address) {
-			m.updateRestaurantMetadata(i, input)
-			return m.restaurants[i], true
-		}
+	if ambiguous {
+		return -1, model.ErrAmbiguousRestaurant
 	}
-	return model.Restaurant{}, false
+	return match, nil
 }
 
 func (m *MemoryStore) updateRestaurantMetadata(index int, input model.VisitInput) {

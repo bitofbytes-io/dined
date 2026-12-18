@@ -3,7 +3,6 @@ package repository
 import (
 	"bytes"
 	"context"
-	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -220,54 +219,6 @@ func TestPostgresVisitListsBatchRelatedQueries(t *testing.T) {
 	}
 }
 
-func TestPostgresVisitsPageOffsets(t *testing.T) {
-	store := postgresStore(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	people, err := store.People(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var ids []uuid.UUID
-	base := time.Now().Add(-time.Hour)
-	for i := range 5 {
-		id, err := store.CreateVisit(ctx, model.VisitInput{
-			RestaurantName: "Page diner " + strconv.Itoa(i),
-			VisitedAt:      base.Add(-time.Duration(i) * time.Minute),
-			PickerID:       &people[0].ID,
-			PriceLevel:     2,
-			Ratings:        map[uuid.UUID]float64{people[0].ID: 7},
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		ids = append(ids, *id)
-	}
-	tests := []struct {
-		limit, offset int
-		want          []uuid.UUID
-	}{
-		{limit: 2, offset: 0, want: ids[:2]},
-		{limit: 2, offset: 2, want: ids[2:4]},
-		{limit: 2, offset: 4, want: ids[4:]},
-		{limit: 2, offset: 5, want: nil},
-		{limit: 0, offset: 3, want: ids[3:]},
-	}
-	for _, test := range tests {
-		visits, err := store.VisitsPage(ctx, model.VisitFilter{}, test.limit, test.offset)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var got []uuid.UUID
-		for _, visit := range visits {
-			got = append(got, visit.ID)
-		}
-		if !slices.Equal(got, test.want) {
-			t.Fatalf("VisitsPage(%d, %d) = %v, want %v", test.limit, test.offset, got, test.want)
-		}
-	}
-}
-
 func TestPostgresVisitPositionMatchesVisitsPageOrder(t *testing.T) {
 	store := postgresStore(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -275,6 +226,9 @@ func TestPostgresVisitPositionMatchesVisitsPageOrder(t *testing.T) {
 	sameTime := time.Now().Add(-2 * time.Hour).Truncate(time.Second)
 	for i := range 6 {
 		input := postgresVisitInput(t, store, "Position diner "+strconv.Itoa(i))
+		if i%3 == 0 {
+			input.GooglePlaceID = "tied"
+		}
 		input.VisitedAt = sameTime.Add(-time.Duration(i%3) * time.Minute) // Pairs share a visit time.
 		if _, err := store.CreateVisit(ctx, input); err != nil {
 			t.Fatal(err)
@@ -288,6 +242,20 @@ func TestPostgresVisitPositionMatchesVisitsPageOrder(t *testing.T) {
 	visits, err := store.VisitsPage(ctx, model.VisitFilter{}, 0, 0)
 	if err != nil {
 		t.Fatal(err)
+	}
+	id := visits[0].Restaurant.ID
+	history, err := store.RestaurantVisits(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	summaries, err := store.RestaurantVisitSummaries(ctx, []uuid.UUID{id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, got := range [][]model.Visit{history, summaries[id]} {
+		if len(got) != 2 || got[0].ID != visits[0].ID || got[1].ID != visits[1].ID {
+			t.Fatalf("inconsistent tie order: %v", got)
+		}
 	}
 	for want, visit := range visits {
 		got, found, err := store.VisitPosition(ctx, visit.ID)

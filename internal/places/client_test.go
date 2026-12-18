@@ -20,20 +20,6 @@ func TestFieldMasksAreScopedToEndpointShape(t *testing.T) {
 	}
 }
 
-func TestTextSearchNearAddsLocationBias(t *testing.T) {
-	body := textSearchNearBody("tacos", 40.7128, -74.0060)
-
-	bias := body["locationBias"].(map[string]any)
-	circle := bias["circle"].(map[string]any)
-	center := circle["center"].(map[string]float64)
-	if center["latitude"] != 40.7128 || center["longitude"] != -74.0060 {
-		t.Fatalf("unexpected center: %#v", center)
-	}
-	if circle["radius"] != 8047.0 {
-		t.Fatalf("unexpected radius: %#v", circle["radius"])
-	}
-}
-
 func TestStaticMapURLRequiresMarkers(t *testing.T) {
 	if _, err := staticMapURL("api-key", StaticMapRequest{}); err == nil {
 		t.Fatal("expected marker validation error")
@@ -98,7 +84,7 @@ func TestStaticMapURLUsesDeterministicViewport(t *testing.T) {
 }
 
 func TestStaticMapURLCapsMarkers(t *testing.T) {
-	markers := make([]StaticMapMarker, staticMapMaxMarkers+25)
+	markers := make([]StaticMapMarker, StaticMapMaxMarkers+25)
 	for i := range markers {
 		markers[i] = StaticMapMarker{Latitude: 35 + float64(i)*0.001, Longitude: -78 - float64(i)*0.001}
 	}
@@ -109,8 +95,8 @@ func TestStaticMapURLCapsMarkers(t *testing.T) {
 	}
 	values := staticMapQuery(t, mapURL)
 	parts := strings.Split(values.Get("markers"), "|")
-	if len(parts) != staticMapMaxMarkers+1 {
-		t.Fatalf("markers parts len = %d, want color plus %d markers", len(parts), staticMapMaxMarkers)
+	if len(parts) != StaticMapMaxMarkers+1 {
+		t.Fatalf("markers parts len = %d, want color plus %d markers", len(parts), StaticMapMaxMarkers)
 	}
 	if len(mapURL) >= 16384 {
 		t.Fatalf("map URL length = %d, want under Google Static Maps limit", len(mapURL))

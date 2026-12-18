@@ -5,26 +5,10 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"slices"
+	"reflect"
 	"strings"
 	"testing"
 )
-
-// googleRequestFields lists the request-body fields Places API (New) documents
-// for each endpoint. Google answers 400 INVALID_ARGUMENT to any other field.
-var googleRequestFields = map[string][]string{
-	"/v1/places:searchText": {
-		"textQuery", "languageCode", "regionCode", "rankPreference", "includedType", "openNow",
-		"minRating", "maxResultCount", "pageSize", "pageToken", "priceLevels", "strictTypeFiltering",
-		"locationBias", "locationRestriction", "evOptions", "routingParameters", "searchAlongRouteParameters",
-		"includePureServiceAreaBusinesses", "includeFutureOpeningBusinesses",
-	},
-	"/v1/places:searchNearby": {
-		"languageCode", "regionCode", "includedTypes", "excludedTypes", "includedPrimaryTypes",
-		"excludedPrimaryTypes", "maxResultCount", "rankPreference", "locationRestriction", "routingParameters",
-		"includeFutureOpeningBusinesses",
-	},
-}
 
 const kinyaRamenResponse = `{"places":[{
 	"id":"ChIJkinya",
@@ -38,69 +22,48 @@ const kinyaRamenResponse = `{"places":[{
 	"location":{"latitude":35.99,"longitude":-78.9}
 }]}`
 
-// fakeGooglePlaces answers like Places API (New): a 400 for a request field it
-// does not document, else a realistic search response.
-func fakeGooglePlaces(t *testing.T) *http.Client {
-	t.Helper()
-	return &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
-		reply := func(status int, body string) (*http.Response, error) {
-			return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}}, nil
-		}
-		var body map[string]any
-		if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
-			t.Fatalf("decode request body: %v", err)
-		}
-		for name := range body {
-			if !slices.Contains(googleRequestFields[req.URL.Path], name) {
-				message, _ := json.Marshal("Invalid JSON payload received. Unknown name \"" + name + "\": Cannot find field.")
-				return reply(http.StatusBadRequest, `{"error":{"code":400,"message":`+string(message)+`,"status":"INVALID_ARGUMENT"}}`)
-			}
-		}
-		return reply(http.StatusOK, kinyaRamenResponse)
-	})}
-}
-
-func TestFakeGooglePlacesSearchFields(t *testing.T) {
-	client := fakeGooglePlaces(t)
-	for _, tt := range []struct {
-		endpoint string
-		field    string
-		want     int
+// Compare the complete body so a missing query, an extra strictTypeFilter
+// or a location restriction sent as a bias cannot silently pass.
+func TestSearchRequests(t *testing.T) {
+	ctx := context.Background()
+	const textFields = `"includedType":"restaurant","maxResultCount":10,"rankPreference":"RELEVANCE","languageCode":"en","regionCode":"US"`
+	for _, tc := range []struct {
+		name, path, body string
+		search           func(*Client) ([]Place, error)
 	}{
-		{"searchText", "includePureServiceAreaBusinesses", http.StatusOK},
-		{"searchText", "includeFutureOpeningBusinesses", http.StatusOK},
-		{"searchText", "strictTypeFilter", http.StatusBadRequest},
-		{"searchNearby", "includePureServiceAreaBusinesses", http.StatusBadRequest},
-		{"searchNearby", "includeFutureOpeningBusinesses", http.StatusOK},
+		{"text", "searchText", `{"textQuery":"Kinya Ramen near Durham",` + textFields + `}`,
+			func(c *Client) ([]Place, error) { return c.TextSearch(ctx, "Kinya Ramen near Durham") }},
+		{"biased text", "searchText", `{"textQuery":"Kinya Ramen",` + textFields + `,
+			"locationBias":{"circle":{"center":{"latitude":35.99,"longitude":-78.9},"radius":8047}}}`,
+			func(c *Client) ([]Place, error) { return c.TextSearchNear(ctx, "Kinya Ramen", 35.99, -78.9) }},
+		{"nearby", "searchNearby", `{"includedTypes":["restaurant"],"maxResultCount":10,"rankPreference":"DISTANCE",
+			"locationRestriction":{"circle":{"center":{"latitude":35.99,"longitude":-78.9},"radius":1609}}}`,
+			func(c *Client) ([]Place, error) { return c.Nearby(ctx, 35.99, -78.9) }},
 	} {
-		t.Run(tt.endpoint+"/"+tt.field, func(t *testing.T) {
-			body := strings.NewReader(`{"` + tt.field + `":true}`)
-			resp, err := client.Post("https://places.googleapis.com/v1/places:"+tt.endpoint, "application/json", body)
+		t.Run(tc.name, func(t *testing.T) {
+			client := NewClient("test-key")
+			client.http.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if req.Method != http.MethodPost || req.URL.String() != "https://places.googleapis.com/v1/places:"+tc.path {
+					t.Fatalf("unexpected request: %s %s", req.Method, req.URL)
+				}
+				if req.Header.Get("X-Goog-Api-Key") != "test-key" || req.Header.Get("X-Goog-FieldMask") != searchFieldMask {
+					t.Fatal("missing search headers")
+				}
+				var got, want map[string]any
+				if err := json.NewDecoder(req.Body).Decode(&got); err != nil {
+					t.Fatal(err)
+				}
+				if err := json.Unmarshal([]byte(tc.body), &want); err != nil {
+					t.Fatal(err)
+				}
+				if !reflect.DeepEqual(got, want) {
+					t.Fatalf("request = %v, want %v", got, want)
+				}
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(kinyaRamenResponse))}, nil
+			})
+			found, err := tc.search(client)
 			if err != nil {
 				t.Fatal(err)
-			}
-			_ = resp.Body.Close()
-			if resp.StatusCode != tt.want {
-				t.Fatalf("got status %d, want %d", resp.StatusCode, tt.want)
-			}
-		})
-	}
-}
-
-func TestSearchRequestsUseOnlyFieldsGoogleDocuments(t *testing.T) {
-	client := &Client{apiKey: "test-key", http: fakeGooglePlaces(t)}
-	ctx := context.Background()
-
-	searches := map[string]func() ([]Place, error){
-		"TextSearch":     func() ([]Place, error) { return client.TextSearch(ctx, "Kinya Ramen near Durham") },
-		"TextSearchNear": func() ([]Place, error) { return client.TextSearchNear(ctx, "Kinya Ramen", 35.99, -78.9) },
-		"Nearby":         func() ([]Place, error) { return client.Nearby(ctx, 35.99, -78.9) },
-	}
-	for name, search := range searches {
-		t.Run(name, func(t *testing.T) {
-			found, err := search()
-			if err != nil {
-				t.Fatalf("search failed: %v", err)
 			}
 			if len(found) != 1 || found[0].ID != "ChIJkinya" || found[0].DisplayName.Text != "Kinya Ramen" || found[0].PriceLevel != "PRICE_LEVEL_MODERATE" {
 				t.Fatalf("unexpected places: %#v", found)

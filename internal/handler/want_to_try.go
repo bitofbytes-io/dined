@@ -64,6 +64,9 @@ func (h *Handler) wantToTryNotice(r *http.Request) (string, error) {
 			return "Logged " + item.Restaurant.Name + ". It's off the Want to Try list.", nil
 		}
 		if key == "saved" && item.DoneAt == nil {
+			if item.Restaurant.IsClosed() {
+				return "Saved " + item.Restaurant.Name + ". It will appear on Want to Try if it reopens.", nil
+			}
 			return "Saved " + item.Restaurant.Name + " to Want to Try.", nil
 		}
 	}
@@ -96,7 +99,7 @@ func (h *Handler) renderWantToTryForm(w http.ResponseWriter, r *http.Request, va
 	if !ok {
 		return
 	}
-	data.PrefillPickerID = ui.EverybodyPickerValue
+	data.WantToTrySuggester = ui.EverybodyPickerValue
 	h.render(w, "want-to-try-new", r, data)
 }
 
@@ -117,7 +120,7 @@ func (h *Handler) SaveWantToTry(w http.ResponseWriter, r *http.Request) {
 		h.wantToTrySaveError(w, r, http.StatusBadRequest, err.Error())
 		return
 	}
-	id, err := h.store.SaveWantToTry(r.Context(), input)
+	saved, err := h.store.SaveWantToTry(r.Context(), input)
 	if errors.Is(err, model.ErrUnknownPicker) {
 		http.Error(w, invalidSuggesterMessage, http.StatusBadRequest)
 		return
@@ -126,10 +129,18 @@ func (h *Handler) SaveWantToTry(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Restaurant not found", http.StatusNotFound)
 		return
 	}
+	if errors.Is(err, model.ErrAmbiguousRestaurant) {
+		h.wantToTrySaveError(w, r, http.StatusConflict, "Several restaurants match. Open the restaurant in Search and save it from there.")
+		return
+	}
 	var placeConflict *model.PlaceConflictError
 	if errors.As(err, &placeConflict) {
 		slog.Warn("save want to try place conflict", "place_id", input.GooglePlaceID, "error", err)
-		h.wantToTrySaveError(w, r, http.StatusConflict, placeConflict.Restaurant+" is linked to a different Google place.")
+		message := placeConflict.Restaurant + " is linked to a different Google place."
+		if placeConflict.Owner != "" {
+			message = "That Google place is already saved as " + placeConflict.Owner + "."
+		}
+		h.wantToTrySaveError(w, r, http.StatusConflict, message)
 		return
 	}
 	if err != nil {
@@ -137,12 +148,15 @@ func (h *Handler) SaveWantToTry(w http.ResponseWriter, r *http.Request) {
 		h.wantToTrySaveError(w, r, http.StatusInternalServerError, saveWantToTryFailedMessage)
 		return
 	}
-	slog.Info("want to try saved", "want_to_try_id", id, "suggested_by", pickerLogValue(input.SuggestedByID))
+	slog.Info("want to try saved", "want_to_try_id", saved.ID, "suggested_by", pickerLogValue(input.SuggestedByID))
 	if r.Header.Get(wantToTrySheetHeader) != "" {
+		if saved.Closed {
+			w.Header().Set("X-Dined-Restaurant-Closed", "1")
+		}
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	http.Redirect(w, r, "/want-to-try?saved="+id.String(), http.StatusSeeOther) //nolint:gosec // G710: redirect target is a server-relative path with a fixed prefix
+	http.Redirect(w, r, "/want-to-try?saved="+saved.ID.String(), http.StatusSeeOther) //nolint:gosec // G710: redirect target is a server-relative path with a fixed prefix
 }
 
 // wantToTrySaveError answers the save sheet with the message alone, and
@@ -157,8 +171,8 @@ func (h *Handler) wantToTrySaveError(w http.ResponseWriter, r *http.Request, sta
 		return
 	}
 	data.Error = message
-	data.PrefillPickerID = r.PostFormValue("suggested_by")
-	data.PrefillNotes = r.PostFormValue("note")
+	data.WantToTrySuggester = r.PostFormValue("suggested_by")
+	data.WantToTryNote = r.PostFormValue("note")
 	w.WriteHeader(status)
 	h.render(w, "want-to-try-new", r, data)
 }
@@ -181,21 +195,16 @@ func (h *Handler) DeleteWantToTry(w http.ResponseWriter, r *http.Request) {
 // restaurant by ID, or a place by name. It answers the request itself and
 // returns false when there is no such restaurant.
 func (h *Handler) wantToTryFormData(w http.ResponseWriter, r *http.Request, values url.Values) (ui.PageData, bool) {
-	form := url.Values{}
-	for _, name := range []string{"restaurant_id", "restaurant_name", "address", "city", "google_place_id", "latitude", "longitude", "phone", "website", "google_rating", "google_price_level", "category"} {
-		if value := strings.TrimSpace(values.Get(name)); value != "" {
-			form.Set(name, value)
-		}
-	}
+	form := ui.PlaceFields(values, true)
 	people, err := h.store.People(r.Context())
 	if err != nil {
 		h.error(w, "want to try people", err)
 		return ui.PageData{}, false
 	}
 	data := ui.PageData{
-		PrefillName:        form.Get("restaurant_name"),
+		WantToTryName:      form.Get("restaurant_name"),
 		People:             people,
-		PrefillAddress:     form.Get("address"),
+		WantToTryAddress:   form.Get("address"),
 		WantToTryForm:      form,
 		WantToTryCancelURL: localPath(values.Get("return_to"), "/want-to-try"),
 	}
@@ -214,15 +223,15 @@ func (h *Handler) wantToTryFormData(w http.ResponseWriter, r *http.Request, valu
 			http.NotFound(w, r)
 			return ui.PageData{}, false
 		}
-		data.PrefillName = restaurant.Name
-		data.PrefillAddress = valueOrEmpty(restaurant.Address)
+		data.WantToTryName = restaurant.Name
+		data.WantToTryAddress = valueOrEmpty(restaurant.Address)
 		data.WantToTryForm = url.Values{"restaurant_id": {id.String()}}
 	}
-	if data.PrefillName == "" {
+	if data.WantToTryName == "" {
 		http.Error(w, "restaurant is required", http.StatusBadRequest)
 		return ui.PageData{}, false
 	}
-	data.Title = "Add " + data.PrefillName + " to Want to Try"
+	data.Title = "Add " + data.WantToTryName + " to Want to Try"
 	return data, true
 }
 
@@ -259,7 +268,6 @@ func wantToTryInput(form url.Values) (model.WantToTryInput, error) {
 // to Try list and adds the save sheet. A failed lookup only leaves every
 // place offering "+ Want to Try", which saves without harm.
 func (h *Handler) addWantToTrySheet(r *http.Request, data *ui.PageData) {
-	data.WantToTrySheet = true
 	if data.People == nil {
 		people, err := h.store.People(r.Context())
 		if err != nil {
@@ -284,12 +292,12 @@ func (h *Handler) addWantToTrySheet(r *http.Request, data *ui.PageData) {
 // wantToTryCount counts the open Want to Try items for the home teaser,
 // which a failed count only hides.
 func (h *Handler) wantToTryCount(r *http.Request) int {
-	items, err := h.store.WantToTry(r.Context())
+	count, err := h.store.CountWantToTry(r.Context())
 	if err != nil {
 		slog.Warn("want to try count", "error", err)
 		return 0
 	}
-	return len(items)
+	return count
 }
 
 // addWantToTryLogPrefill fills a log form from the open Want to Try item it
@@ -304,22 +312,22 @@ func (h *Handler) addWantToTryLogPrefill(r *http.Request, data *ui.PageData) err
 		return err
 	}
 	data.WantToTryItem = item
-	data.PrefillPickerID = ui.EverybodyPickerValue
+	data.Draft.PickerID = ui.EverybodyPickerValue
 	if item.SuggestedBy != nil {
-		data.PrefillPickerID = item.SuggestedBy.ID.String()
+		data.Draft.PickerID = item.SuggestedBy.ID.String()
 	}
 	// A Google place picked on the form (Find on Google) stands in for the
 	// item's restaurant, so its details are kept.
 	if strings.TrimSpace(r.FormValue("google_place_id")) != "" {
 		return nil
 	}
-	data.PrefillRestaurantID = item.Restaurant.ID.String()
-	data.PrefillName = item.Restaurant.Name
-	data.PrefillAddress = valueOrEmpty(item.Restaurant.Address)
-	data.PrefillCity = valueOrEmpty(item.Restaurant.City)
-	data.PrefillCategory = valueOrEmpty(item.Restaurant.Category)
+	data.Draft.Place = url.Values{
+		"restaurant_id": {item.Restaurant.ID.String()}, "restaurant_name": {item.Restaurant.Name},
+		"address": {valueOrEmpty(item.Restaurant.Address)}, "city": {valueOrEmpty(item.Restaurant.City)},
+		"category": {valueOrEmpty(item.Restaurant.Category)},
+	}
 	if item.Restaurant.GooglePriceLevel != nil {
-		data.PrefillPriceLevel = *item.Restaurant.GooglePriceLevel
+		data.Draft.PriceLevel = *item.Restaurant.GooglePriceLevel
 	}
 	return nil
 }
@@ -345,12 +353,12 @@ func (h *Handler) visitClearedWantToTry(r *http.Request, visitID, itemID uuid.UU
 		}
 		return false
 	}
-	visit, err := h.store.Visit(r.Context(), visitID)
+	belongs, err := h.store.VisitBelongsToRestaurant(r.Context(), visitID, item.Restaurant.ID)
 	if err != nil {
 		slog.Warn("visit after want to try", "visit_id", visitID, "error", err)
 		return false
 	}
-	return visit != nil && visit.Restaurant.ID == item.Restaurant.ID
+	return belongs
 }
 
 // localPath returns value when it is a path on this site, else fallback.

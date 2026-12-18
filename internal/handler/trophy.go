@@ -20,14 +20,11 @@ type trophyMapCacheEntry struct {
 }
 
 const (
-	trophyMapCacheTTL   = 5 * time.Minute
-	trophyMapWidth      = 640
-	trophyMapHeight     = 360
-	trophyMapPaddingX   = 58.0
-	trophyMapPaddingY   = 74.0
-	trophyMapMaxZoom    = 13
-	trophyMapMaxMarkers = 100
-	trophyMapLabelMax   = 16
+	trophyMapCacheTTL = 5 * time.Minute
+	trophyMapPaddingX = 58.0
+	trophyMapPaddingY = 74.0
+	trophyMapMaxZoom  = 13
+	trophyMapLabelMax = 16
 )
 
 func (h *Handler) Trophy(w http.ResponseWriter, r *http.Request) {
@@ -73,12 +70,13 @@ func (h *Handler) TrophyMap(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Map service is not configured", http.StatusServiceUnavailable)
 		return
 	}
-	cacheKey := trophyMapCacheKey(mapPoints)
+	request := staticMapRequest(mapPoints)
+	cacheKey := trophyMapCacheKey(request)
 	if image, ok := h.cachedTrophyMap(cacheKey, time.Now()); ok {
 		writeStaticMapImage(w, image)
 		return
 	}
-	image, err := h.places.StaticMap(r.Context(), staticMapRequest(mapPoints))
+	image, err := h.places.StaticMap(r.Context(), request)
 	if err != nil {
 		slog.Warn("static map failed", "error", err)
 		http.Error(w, "Map unavailable", http.StatusBadGateway)
@@ -124,10 +122,13 @@ func writeStaticMapImage(w http.ResponseWriter, image places.StaticMapImage) {
 	_, _ = w.Write(image.Data)
 }
 
-func trophyMapCacheKey(points []model.RestaurantMapPoint) string {
+func trophyMapCacheKey(request places.StaticMapRequest) string {
 	var key strings.Builder
-	for _, point := range points {
-		fmt.Fprintf(&key, "%s|%.6f|%.6f|%d|%d\n", point.RestaurantID, point.Latitude, point.Longitude, point.VisitCount, point.LatestVisitedAt.UnixNano())
+	if v := request.Viewport; v != nil {
+		fmt.Fprintf(&key, "%.6f,%.6f,%d|", v.Latitude, v.Longitude, v.Zoom)
+	}
+	for _, marker := range request.Markers {
+		fmt.Fprintf(&key, "%.6f,%.6f|", marker.Latitude, marker.Longitude)
 	}
 	return key.String()
 }
@@ -149,8 +150,8 @@ func staticMapRequest(points []model.RestaurantMapPoint) places.StaticMapRequest
 }
 
 func trophyMapVisiblePoints(points []model.RestaurantMapPoint) []model.RestaurantMapPoint {
-	if len(points) > trophyMapMaxMarkers {
-		return points[:trophyMapMaxMarkers]
+	if len(points) > places.StaticMapMaxMarkers {
+		return points[:places.StaticMapMaxMarkers]
 	}
 	return points
 }
@@ -198,8 +199,8 @@ func trophyMapViewport(points []model.RestaurantMapPoint) (places.StaticMapViewp
 	zoom := 0
 	for candidate := trophyMapMaxZoom; candidate >= 0; candidate-- {
 		worldSize := mercatorWorldSize(candidate)
-		if (maxX-minX)*worldSize <= trophyMapWidth-2*trophyMapPaddingX &&
-			(maxY-minY)*worldSize <= trophyMapHeight-2*trophyMapPaddingY {
+		if (maxX-minX)*worldSize <= places.StaticMapWidth-2*trophyMapPaddingX &&
+			(maxY-minY)*worldSize <= places.StaticMapHeight-2*trophyMapPaddingY {
 			zoom = candidate
 			break
 		}
@@ -212,8 +213,8 @@ func trophyMapViewport(points []model.RestaurantMapPoint) (places.StaticMapViewp
 func trophyMapPointPercent(latitude, longitude float64, viewport places.StaticMapViewport) (float64, float64) {
 	centerX, centerY := mercatorPixel(viewport.Latitude, viewport.Longitude, viewport.Zoom)
 	pointX, pointY := mercatorPixel(latitude, longitude, viewport.Zoom)
-	left := ((pointX - centerX) + trophyMapWidth/2) / trophyMapWidth * 100
-	top := ((pointY - centerY) + trophyMapHeight/2) / trophyMapHeight * 100
+	left := ((pointX - centerX) + places.StaticMapWidth/2) / places.StaticMapWidth * 100
+	top := ((pointY - centerY) + places.StaticMapHeight/2) / places.StaticMapHeight * 100
 	return math.Max(0, math.Min(100, left)), math.Max(0, math.Min(100, top))
 }
 

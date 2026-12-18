@@ -37,6 +37,11 @@ type Restaurant struct {
 	UpdatedAt time.Time
 }
 
+// EditVersion identifies the saved state the editor started with.
+func (r Restaurant) EditVersion() string {
+	return r.UpdatedAt.UTC().Format(time.RFC3339Nano)
+}
+
 // IsClosed reports whether the restaurant is marked permanently closed.
 func (r Restaurant) IsClosed() bool {
 	return r.ClosedAt != nil
@@ -82,6 +87,12 @@ const MinAggregateRaters = 2
 
 // ErrUnknownPicker means a visit names a picker who is not one of the people.
 var ErrUnknownPicker = errors.New("picker not found")
+
+// ErrAmbiguousRestaurant means a name and address identify multiple saved places.
+var ErrAmbiguousRestaurant = errors.New("multiple restaurants match this name and address")
+
+// ErrRestaurantChanged prevents a stale edit from replacing newer details.
+var ErrRestaurantChanged = errors.New("restaurant changed since editing began")
 
 // ErrRestaurantNotFound means an input chose a restaurant that does not exist.
 var ErrRestaurantNotFound = errors.New("restaurant not found")
@@ -183,6 +194,13 @@ type RestaurantInput struct {
 	IsChain          bool
 	// Closed marks the restaurant permanently closed. A restaurant already
 	// closed keeps its original closing date.
+	Closed bool
+	// ExpectedUpdatedAt is the original edit version, when supplied.
+	ExpectedUpdatedAt *time.Time
+}
+
+type WantToTrySave struct {
+	ID     uuid.UUID
 	Closed bool
 }
 

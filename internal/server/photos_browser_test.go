@@ -30,11 +30,8 @@ func TestPhotoThumbnailsAndOriginalModalAtMobileWidth(t *testing.T) {
 	browser := newBrowser(t, 45*time.Second)
 	strip := fmt.Sprintf(`[data-photo-src="/photos/%s"]`, visit.Photos[0].ID)
 	if err := chromedp.Do(browser,
-		enableNetwork(),
 		chromedp.EmulateViewport(390, 844),
-		chromedp.Navigate(srv.URL+"/health"),
-		setSessionCookie(srv.URL, token),
-		chromedp.Navigate(srv.URL+"/dines"),
+		openSignedIn(srv.URL, token, "/dines"),
 		chromedp.WaitVisible(css(strip)),
 		chromedp.ScrollIntoView(css(strip)),
 		chromedp.Poll[chromedp.Void](`Array.from(document.querySelectorAll('.visit-photo-strip img')).every(i=>i.complete && i.naturalWidth>0 && i.naturalWidth<=320 && i.naturalHeight<=320 && i.src.includes('?variant=thumb-v1'))`),
@@ -134,11 +131,8 @@ func TestEditVisitPhotoAddTileIsFirstAndFullSizeOnMobile(t *testing.T) {
 		FirstPhotoLeft float64 `json:"firstPhotoLeft"`
 	}
 	err := chromedp.Do(browserCtx,
-		enableNetwork(),
 		chromedp.EmulateViewport(390, 844),
-		chromedp.Navigate(server.URL+"/health"),
-		setSessionCookie(server.URL, token),
-		chromedp.Navigate(server.URL+"/visits/"+visit.ID.String()+"/edit"),
+		openSignedIn(server.URL, token, "/visits/"+visit.ID.String()+"/edit"),
 		chromedp.WaitVisible(css(`[data-photo-add]`)),
 		evalInto(`(() => {
 			const add = document.querySelector("[data-photo-add]").getBoundingClientRect();

@@ -95,12 +95,13 @@ func assertVisitFilters(t *testing.T, store DinerStore) {
 		t.Fatal(err)
 	}
 
+	all := []uuid.UUID{lateTaco, taco, noodles, everybodyTaco, pizza}
 	tests := []struct {
 		name   string
 		filter model.VisitFilter
 		want   []uuid.UUID
 	}{
-		{"no filters", model.VisitFilter{}, []uuid.UUID{lateTaco, taco, noodles, everybodyTaco, pizza}},
+		{"no filters", model.VisitFilter{}, all},
 		{"cuisine ignores case and spaces", model.VisitFilter{Cuisine: " MEXICAN"}, []uuid.UUID{lateTaco, taco, everybodyTaco}},
 		{"unknown cuisine", model.VisitFilter{Cuisine: "Ethiopian"}, nil},
 		{"Everybody picked", model.VisitFilter{EverybodyPicked: true}, []uuid.UUID{everybodyTaco}},
@@ -121,11 +122,7 @@ func assertVisitFilters(t *testing.T, store DinerStore) {
 		if err != nil {
 			t.Fatalf("%s: %v", test.name, err)
 		}
-		var got []uuid.UUID
-		for _, visit := range visits {
-			got = append(got, visit.ID)
-		}
-		if !slices.Equal(got, test.want) {
+		if got := visitIDs(visits); !slices.Equal(got, test.want) {
 			t.Fatalf("%s: VisitsPage = %v, want %v", test.name, got, test.want)
 		}
 		count, err := store.CountVisits(ctx, test.filter)
@@ -136,6 +133,10 @@ func assertVisitFilters(t *testing.T, store DinerStore) {
 			t.Fatalf("%s: CountVisits = %d, want %d", test.name, count, len(test.want))
 		}
 	}
+
+	t.Run("page offsets", func(t *testing.T) {
+		assertVisitOffsets(t, store, all)
+	})
 
 	page, err := store.VisitsPage(ctx, model.VisitFilter{Cuisine: "Mexican"}, 2, 1)
 	if err != nil {
@@ -175,4 +176,38 @@ func assertNoVisitFilterOptionsWithoutVisits(t *testing.T, store DinerStore) {
 	if count, err := store.CountVisits(context.Background(), model.VisitFilter{}); err != nil || count != 0 {
 		t.Fatalf("count = %d, err = %v; want 0", count, err)
 	}
+}
+
+func assertVisitOffsets(t *testing.T, store DinerStore, all []uuid.UUID) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	tests := []struct {
+		limit, offset int
+		want          []uuid.UUID
+	}{
+		{limit: 2, offset: 0, want: all[:2]},
+		{limit: 2, offset: 1, want: all[1:3]},
+		{limit: 2, offset: 2, want: all[2:4]},
+		{limit: 2, offset: 4, want: all[4:]},
+		{limit: 2, offset: 5, want: nil},
+		{limit: 0, offset: 3, want: all[3:]},
+	}
+	for _, test := range tests {
+		visits, err := store.VisitsPage(ctx, model.VisitFilter{}, test.limit, test.offset)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := visitIDs(visits); !slices.Equal(got, test.want) {
+			t.Fatalf("VisitsPage(%d, %d) = %v, want %v", test.limit, test.offset, got, test.want)
+		}
+	}
+}
+
+func visitIDs(visits []model.Visit) []uuid.UUID {
+	ids := make([]uuid.UUID, len(visits))
+	for i := range visits {
+		ids[i] = visits[i].ID
+	}
+	return ids
 }

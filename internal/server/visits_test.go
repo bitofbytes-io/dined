@@ -48,27 +48,38 @@ func TestRouterCreateVisitWithoutRatingPreservesPostedForm(t *testing.T) {
 		t.Fatalf("got status %d, want %d: %s", rec.Code, http.StatusOK, rec.Body.String())
 	}
 	rendered := rec.Body.String()
-	for _, fragment := range []string{
-		"at least one rating is required",
-		`data-log-form`,
-		`data-log-submit`,
-		`min="0" max="10" step="0.5"`,
-		`name="restaurant_name" list="restaurant-options" placeholder="Search or add restaurant" value="Tupelo Honey" required`,
-		`name="address" placeholder="Optional" value="123 Main St"`,
-		`name="city" value="Apex"`,
-		`name="google_place_id" placeholder="Optional" value="place-1"`,
-		`<option selected>American</option>`,
-		`name="visited_at" value="2026-05-17T20:50" required`,
-		`name="picker_id" value="` + people[1].ID.String() + `" checked>`,
-		`value="3" selected>$$$</option>`,
-		`name="tag_id" value="` + tags[0].ID.String() + `" checked`,
-		`name="new_tag" placeholder="Great fries" value="Patio"`,
-		`Dinner notes</textarea>`,
-		`name="is_chain" value="true" checked`,
-	} {
-		if !strings.Contains(rendered, fragment) {
-			t.Fatalf("response missing %q:\n%s", fragment, rendered)
+	if !strings.Contains(rendered, "at least one rating is required") {
+		t.Fatal("missing rating error")
+	}
+	logForm := testutil.Form(t, rendered, "/visits")
+	want := map[string]string{}
+	for key := range form {
+		want[key] = form.Get(key)
+	}
+	testutil.CheckFields(t, logForm, want)
+	if !testutil.HasAttr(logForm, "data-log-form") {
+		t.Fatal("missing log form hook")
+	}
+	var submit, ratings bool
+	for node := range logForm.Descendants() {
+		if testutil.HasAttr(node, "data-log-submit") {
+			submit = true
 		}
+		if testutil.HasAttr(node, "data-half-step-rating") {
+			ratings = true
+			if testutil.Attr(node, "min") != "0" || testutil.Attr(node, "max") != "10" || testutil.Attr(node, "step") != "0.5" {
+				t.Error("wrong rating bounds")
+			}
+		}
+		switch testutil.Attr(node, "name") {
+		case "restaurant_name", "visited_at":
+			if !testutil.HasAttr(node, "required") {
+				t.Errorf("%s should be required", testutil.Attr(node, "name"))
+			}
+		}
+	}
+	if !submit || !ratings {
+		t.Fatal("missing log submit or rating fields")
 	}
 
 	after, err := store.Visits(ctx, 0)
@@ -177,32 +188,27 @@ func TestRouterUpdateVisitErrorPreservesPostedForm(t *testing.T) {
 		t.Fatalf("got status %d, want %d: %s", rec.Code, http.StatusOK, rec.Body.String())
 	}
 	rendered := rec.Body.String()
-	for _, fragment := range []string{
-		"at least one rating is required",
-		`name="visited_at" value="2026-05-17T20:50"`,
-		`name="picker_id" value="` + people[1].ID.String() + `" checked>`,
-		`value="4" selected>$$$$</option>`,
-		`name="tag_id" value="` + tags[1].ID.String() + `" checked`,
-		`name="new_tag" placeholder="Great fries" value="Patio"`,
-		`Edited notes</textarea>`,
-		`name="keep_photo_id" value="` + keptPhoto.ID.String() + `"`,
-		`name="photo_data_uri" value="` + strings.ReplaceAll(newPhoto, "+", "&#43;") + `"`,
-	} {
-		if !strings.Contains(rendered, fragment) {
-			t.Fatalf("response missing %q:\n%s", fragment, rendered)
+	if !strings.Contains(rendered, "at least one rating is required") {
+		t.Fatal("missing rating error")
+	}
+	action := "/visits/" + saved.ID.String()
+	checkDraft := func(body string) {
+		t.Helper()
+		want := map[string]string{"rating_" + people[0].ID.String(): ""}
+		for key := range form {
+			want[key] = form.Get(key)
+		}
+		testutil.CheckFields(t, testutil.Form(t, body, action), want)
+		if strings.Contains(body, removedPhoto.ID.String()) {
+			t.Error("removed photo was restored")
 		}
 	}
-	for _, fragment := range []string{
-		`value="` + people[0].ID.String() + `" selected>`,
-		`name="tag_id" value="` + tags[0].ID.String() + `" checked`,
-		`name="rating_` + people[0].ID.String() + `" type="number" min="0" max="10" step="0.5" inputmode="decimal" placeholder="0-10" value="6"`,
-		`name="keep_photo_id" value="` + removedPhoto.ID.String() + `"`,
-		"Saved notes",
-	} {
-		if strings.Contains(rendered, fragment) {
-			t.Fatalf("response should not restore saved value %q:\n%s", fragment, rendered)
-		}
-	}
+	checkDraft(rendered)
+	// A zero rating and blank date are both deliberate edits.
+	form.Set("rating_"+people[1].ID.String(), "0")
+	form.Set("visited_at", "")
+	form.Set("notes", "")
+	checkDraft(postForm(router, token, action, form).Body.String())
 
 	unchanged, err := store.Visit(t.Context(), saved.ID)
 	if err != nil {

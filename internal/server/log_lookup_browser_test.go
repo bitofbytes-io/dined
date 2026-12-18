@@ -53,10 +53,7 @@ func logLookupBrowserWithResult(t *testing.T, result *places.Place) (context.Con
 	browserCtx := newBrowser(t, 20*time.Second)
 
 	if err := chromedp.Do(browserCtx,
-		enableNetwork(),
-		chromedp.Navigate(server.URL+"/health"),
-		setSessionCookie(server.URL, token),
-		chromedp.Navigate(server.URL+logPath),
+		openSignedIn(server.URL, token, logPath),
 		chromedp.WaitVisible(css(`[data-log-form]`)),
 	); err != nil {
 		t.Fatal(err)

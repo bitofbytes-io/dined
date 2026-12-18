@@ -23,67 +23,40 @@ func TestRouterWantToTryListOffersMapsLinkForm(t *testing.T) {
 	}
 }
 
-func TestRouterWantToTryMapsLinkLookupRejectsCrossSitePost(t *testing.T) {
+func TestRouterWantToTryMapsLinkLookupOrigins(t *testing.T) {
 	router, token := newAuthenticatedTestRouter(t, repository.NewMemoryStore())
-
-	req := newFormRequest("/want-to-try/link", url.Values{"maps_url": {"https://maps.app.goo.gl/abc123"}})
-	req.AddCookie(&http.Cookie{Name: middleware.CookieName, Value: token})
-	req.Header.Set("Sec-Fetch-Site", "cross-site")
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("status = %d, want %d", rec.Code, http.StatusForbidden)
-	}
-}
-
-func TestRouterWantToTryMapsLinkLookupRejectsForeignOrigin(t *testing.T) {
-	router, token := newAuthenticatedTestRouter(t, repository.NewMemoryStore())
-	req := newFormRequest("/want-to-try/link", url.Values{"maps_url": {"https://maps.app.goo.gl/abc123"}})
-	req.Header.Set("Origin", "https://evil.example")
-	req.AddCookie(&http.Cookie{Name: middleware.CookieName, Value: token})
-	rec := httptest.NewRecorder()
-
-	router.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("status = %d, want %d", rec.Code, http.StatusForbidden)
-	}
-}
-
-func TestRouterWantToTryMapsLinkLookupAllowsPostWithoutOriginHeaders(t *testing.T) {
-	router, token := newAuthenticatedTestRouter(t, repository.NewMemoryStore())
-	req := newFormRequest("/want-to-try/link", url.Values{"maps_url": {"https://maps.app.goo.gl/abc123"}})
-	req.AddCookie(&http.Cookie{Name: middleware.CookieName, Value: token})
-	rec := httptest.NewRecorder()
-
-	router.ServeHTTP(rec, req)
-
-	// The cross-origin middleware allows the POST when both Origin and Sec-Fetch-Site are absent.
-	// The handler then reports that the test router has no Places key.
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("status = %d, want %d", rec.Code, http.StatusServiceUnavailable)
-	}
-	if body := rec.Body.String(); !strings.Contains(body, "Google Places is not configured") {
-		t.Fatalf("want the handler's error, got:\n%s", body)
-	}
-}
-
-func TestRouterWantToTryMapsLinkErrorKeepsThePastedLink(t *testing.T) {
-	router, token := newAuthenticatedTestRouter(t, repository.NewMemoryStore())
-	link := "https://maps.app.goo.gl/abc123"
-
-	rec := postForm(router, token, "/want-to-try/link", url.Values{"maps_url": {link}})
-
-	// The test router has no Places key, so the link cannot be looked up.
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("status = %d, want %d", rec.Code, http.StatusServiceUnavailable)
-	}
-	if got := rec.Header().Get("Content-Type"); got != "text/html; charset=utf-8" {
-		t.Fatalf("Content-Type = %q, want HTML", got)
-	}
-	body := rec.Body.String()
-	if !strings.Contains(body, "Google Places is not configured") || !strings.Contains(body, `value="`+link+`"`) {
-		t.Fatalf("want the error and the pasted link back in the form:\n%s", body)
+	const link = "https://maps.app.goo.gl/abc123"
+	for _, tc := range []struct {
+		name, header, value string
+		status              int
+	}{
+		{"cross-site", "Sec-Fetch-Site", "cross-site", http.StatusForbidden},
+		{"foreign origin", "Origin", "https://evil.example", http.StatusForbidden},
+		{"no origin headers", "", "", http.StatusServiceUnavailable},
+		{"same origin", "Origin", "http://example.com", http.StatusServiceUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := newFormRequest("/want-to-try/link", url.Values{"maps_url": {link}})
+			req.AddCookie(&http.Cookie{Name: middleware.CookieName, Value: token})
+			if tc.header != "" {
+				req.Header.Set(tc.header, tc.value)
+			}
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			if rec.Code != tc.status {
+				t.Fatalf("status = %d, want %d", rec.Code, tc.status)
+			}
+			if tc.status == http.StatusForbidden {
+				return
+			}
+			// Allowed requests reach the handler. Without a Places key it returns the form.
+			if got := rec.Result().Header.Get("Content-Type"); got != "text/html; charset=utf-8" {
+				t.Fatalf("Content-Type = %q, want HTML", got)
+			}
+			body := rec.Body.String()
+			if !strings.Contains(body, "Google Places is not configured") || !strings.Contains(body, `value="`+link+`"`) {
+				t.Fatalf("want the error and the pasted link back in the form:\n%s", body)
+			}
+		})
 	}
 }

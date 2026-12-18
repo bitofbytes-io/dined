@@ -12,12 +12,9 @@ func optionalFloat(value, label string) (*float64, error) {
 	if value == "" {
 		return nil, nil
 	}
-	parsed, err := strconv.ParseFloat(value, 64)
+	parsed, err := finiteNumber(value, label)
 	if err != nil {
-		return nil, fmt.Errorf("%s must be a number", label)
-	}
-	if math.IsNaN(parsed) || math.IsInf(parsed, 0) {
-		return nil, fmt.Errorf("%s must be a finite number", label)
+		return nil, err
 	}
 	return &parsed, nil
 }
@@ -34,13 +31,21 @@ func optionalCoordinate(value, label string, min float64, max float64) (*float64
 	return &parsed, nil
 }
 
-func parseCoordinate(value, label string, min float64, max float64) (float64, error) {
+func finiteNumber(value, label string) (float64, error) {
 	parsed, err := strconv.ParseFloat(value, 64)
 	if err != nil {
 		return 0, fmt.Errorf("%s must be a number", label)
 	}
 	if math.IsNaN(parsed) || math.IsInf(parsed, 0) {
 		return 0, fmt.Errorf("%s must be a finite number", label)
+	}
+	return parsed, nil
+}
+
+func parseCoordinate(value, label string, min, max float64) (float64, error) {
+	parsed, err := finiteNumber(value, label)
+	if err != nil {
+		return 0, err
 	}
 	if parsed < min || parsed > max {
 		return 0, fmt.Errorf("%s must be between %.0f and %.0f", label, min, max)

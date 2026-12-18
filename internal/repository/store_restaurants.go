@@ -181,8 +181,7 @@ func (s *Store) LinkRestaurantGooglePlace(ctx context.Context, id uuid.UUID, lin
 			latitude, longitude, phone, website, googleRating, googlePriceLevel, nullableString(link.Metadata.Category))
 		return err
 	})
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == googlePlaceIDIndex {
+	if isPlaceUniqueViolation(err) {
 		// Another restaurant took the place between the owner check and the update.
 		return s.placeOwnedConflict(ctx, id, placeID)
 	}
@@ -194,6 +193,11 @@ func (s *Store) LinkRestaurantGooglePlace(ctx context.Context, id uuid.UUID, lin
 		return fmt.Errorf("link restaurant google place: %w", err)
 	}
 	return nil
+}
+
+func isPlaceUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == googlePlaceIDIndex
 }
 
 // placeOwnedConflict names the restaurant that owns placeID, after a unique violation on it.
@@ -240,7 +244,7 @@ func (s *Store) UpdateRestaurant(ctx context.Context, id uuid.UUID, input model.
 		    category = $9,
 		    is_chain = $10,
 		    closed_at = CASE WHEN $11 THEN COALESCE(closed_at, $12::date) ELSE NULL END
-		WHERE id = $1`,
+		WHERE id = $1 AND ($13::timestamptz IS NULL OR updated_at = $13)`,
 		id,
 		strings.TrimSpace(input.Name),
 		nullableString(input.Address),
@@ -253,11 +257,15 @@ func (s *Store) UpdateRestaurant(ctx context.Context, id uuid.UUID, input model.
 		input.IsChain,
 		input.Closed,
 		closingDate(time.Now()),
+		input.ExpectedUpdatedAt,
 	)
 	if err != nil {
 		return fmt.Errorf("update restaurant: %w", err)
 	}
 	if result.RowsAffected() == 0 {
+		if input.ExpectedUpdatedAt != nil {
+			return model.ErrRestaurantChanged
+		}
 		return pgx.ErrNoRows
 	}
 	return nil

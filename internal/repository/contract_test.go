@@ -33,6 +33,8 @@ func TestDinerStoreContract(t *testing.T) {
 
 		{"AllowsBackToBackPicks", assertBackToBackPicks},
 		{"EverybodyPicks", assertEverybodyPicks},
+		{"DeleteVisitAndRestaurant", assertDeleteVisitAndRestaurant},
+		{"VisitReferences", assertVisitReferences},
 		{"RejectsUnknownPicker", assertUnknownPickerRejected},
 		{"AggregatesNeedTwoRaters", assertAggregatesNeedTwoRaters},
 		{"NoAggregatesWithoutTwoRaters", assertNoAggregatesWithoutTwoRaters},

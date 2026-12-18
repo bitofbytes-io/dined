@@ -13,7 +13,7 @@ import (
 // across visits: those on visits that at least $1 people rated.
 const aggregateRatingsCTE = `
 	aggregate_ratings AS (
-		SELECT visit_id, rating
+		SELECT visit_id, person_id, rating
 		FROM visit_participant_ratings
 		WHERE visit_id IN (
 			SELECT visit_id
@@ -25,45 +25,30 @@ const aggregateRatingsCTE = `
 
 func (s *Store) Stats(ctx context.Context) (model.Stats, error) {
 	var stats model.Stats
-	if err := s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM dining_visits`).Scan(&stats.TotalDines); err != nil {
+	if err := s.pool.QueryRow(ctx, `
+		SELECT COUNT(*), COUNT(DISTINCT r.id), COUNT(DISTINCT NULLIF(lower(btrim(r.city)), ''))
+		FROM dining_visits v JOIN restaurants r ON r.id = v.restaurant_id`).Scan(&stats.TotalDines, &stats.NewPlaces, &stats.CitiesExplored); err != nil {
 		return stats, fmt.Errorf("count dines: %w", err)
 	}
 	if err := s.pool.QueryRow(ctx, `WITH`+aggregateRatingsCTE+`
 		SELECT COALESCE(AVG(rating), 0) FROM aggregate_ratings`, model.MinAggregateRaters).Scan(&stats.AverageRating); err != nil {
 		return stats, fmt.Errorf("average rating: %w", err)
 	}
-	if err := s.pool.QueryRow(ctx, `
-		SELECT COUNT(DISTINCT restaurant_id)
-		FROM dining_visits`).Scan(&stats.NewPlaces); err != nil {
-		return stats, fmt.Errorf("count new places: %w", err)
-	}
-	if err := s.pool.QueryRow(ctx, `
-		SELECT COUNT(DISTINCT lower(btrim(r.city)))
-		FROM restaurants r
-		JOIN dining_visits v ON v.restaurant_id = r.id
-		WHERE r.city IS NOT NULL AND btrim(r.city) <> ''`).Scan(&stats.CitiesExplored); err != nil {
-		return stats, fmt.Errorf("count cities explored: %w", err)
-	}
 	// Everybody visits have no picker, so the join to persons leaves them out.
-	err := s.pool.QueryRow(ctx, `WITH`+aggregateRatingsCTE+`
-		SELECT p.name, AVG(vr.rating) FROM persons p
-		JOIN dining_visits v ON v.picked_by_person_id = p.id
-		JOIN aggregate_ratings vr ON vr.visit_id = v.id
-		GROUP BY p.id, p.name
-		ORDER BY AVG(vr.rating) DESC, p.name
-		LIMIT 1`, model.MinAggregateRaters).Scan(&stats.BestPicker, &stats.BestPickerAverage)
+	err := s.pool.QueryRow(ctx, `WITH`+aggregateRatingsCTE+`,
+		pickers AS (
+			SELECT p.name, AVG(vr.rating) AS average
+			FROM persons p
+			JOIN dining_visits v ON v.picked_by_person_id = p.id
+			JOIN aggregate_ratings vr ON vr.visit_id = v.id
+			GROUP BY p.id, p.name
+		)
+		SELECT best.name, best.average, worst.name, worst.average
+		FROM (SELECT * FROM pickers ORDER BY average DESC, name LIMIT 1) best
+		CROSS JOIN (SELECT * FROM pickers ORDER BY average, name LIMIT 1) worst`, model.MinAggregateRaters).Scan(
+		&stats.BestPicker, &stats.BestPickerAverage, &stats.WorstPicker, &stats.WorstPickerAverage)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return stats, fmt.Errorf("best picker: %w", err)
-	}
-	err = s.pool.QueryRow(ctx, `WITH`+aggregateRatingsCTE+`
-		SELECT p.name, AVG(vr.rating) FROM persons p
-		JOIN dining_visits v ON v.picked_by_person_id = p.id
-		JOIN aggregate_ratings vr ON vr.visit_id = v.id
-		GROUP BY p.id, p.name
-		ORDER BY AVG(vr.rating) ASC, p.name
-		LIMIT 1`, model.MinAggregateRaters).Scan(&stats.WorstPicker, &stats.WorstPickerAverage)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return stats, fmt.Errorf("worst picker: %w", err)
+		return stats, fmt.Errorf("picker averages: %w", err)
 	}
 	stats.TopRestaurants, err = s.topRestaurants(ctx)
 	if err != nil {
@@ -119,13 +104,7 @@ func (s *Store) Stats(ctx context.Context) (model.Stats, error) {
 // tasteProfiles returns each person's highest-rated category on average,
 // counting only the visits whose ratings count in aggregates.
 func (s *Store) tasteProfiles(ctx context.Context) ([]model.PersonTasteStat, error) {
-	rows, err := s.pool.Query(ctx, `
-		WITH counted_visits AS (
-			SELECT visit_id
-			FROM visit_participant_ratings
-			GROUP BY visit_id
-			HAVING COUNT(*) >= $1
-		),
+	rows, err := s.pool.Query(ctx, `WITH`+aggregateRatingsCTE+`,
 		person_categories AS (
 			SELECT p.id AS person_id,
 			       p.name,
@@ -133,8 +112,7 @@ func (s *Store) tasteProfiles(ctx context.Context) ([]model.PersonTasteStat, err
 			       MIN(btrim(r.category)) AS category,
 			       AVG(vr.rating) AS average_rating,
 			       COUNT(*) AS rating_count
-			FROM visit_participant_ratings vr
-			JOIN counted_visits cv ON cv.visit_id = vr.visit_id
+			FROM aggregate_ratings vr
 			JOIN persons p ON p.id = vr.person_id
 			JOIN dining_visits v ON v.id = vr.visit_id
 			JOIN restaurants r ON r.id = v.restaurant_id
