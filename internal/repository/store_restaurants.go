@@ -244,7 +244,7 @@ func (s *Store) UpdateRestaurant(ctx context.Context, id uuid.UUID, input model.
 		    category = $9,
 		    is_chain = $10,
 		    closed_at = CASE WHEN $11 THEN COALESCE(closed_at, $12::date) ELSE NULL END
-		WHERE id = $1`,
+		WHERE id = $1 AND ($13::timestamptz IS NULL OR updated_at = $13)`,
 		id,
 		strings.TrimSpace(input.Name),
 		nullableString(input.Address),
@@ -257,11 +257,15 @@ func (s *Store) UpdateRestaurant(ctx context.Context, id uuid.UUID, input model.
 		input.IsChain,
 		input.Closed,
 		closingDate(time.Now()),
+		input.ExpectedUpdatedAt,
 	)
 	if err != nil {
 		return fmt.Errorf("update restaurant: %w", err)
 	}
 	if result.RowsAffected() == 0 {
+		if input.ExpectedUpdatedAt != nil {
+			return model.ErrRestaurantChanged
+		}
 		return pgx.ErrNoRows
 	}
 	return nil

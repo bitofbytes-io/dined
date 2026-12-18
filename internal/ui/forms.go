@@ -73,6 +73,7 @@ func (p PageData) RestaurantFields() url.Values {
 	}
 	r := p.Restaurant
 	values := url.Values{
+		"updated_at":      {r.EditVersion()},
 		"restaurant_name": {r.Name}, "address": {valueOrEmpty(r.Address)},
 		"city": {valueOrEmpty(r.City)}, "category": {valueOrEmpty(r.Category)},
 		"phone": {valueOrEmpty(r.Phone)}, "website": {valueOrEmpty(r.Website)},

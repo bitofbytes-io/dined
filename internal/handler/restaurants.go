@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/bitofbytes-io/dined/internal/model"
 	"github.com/bitofbytes-io/dined/internal/placesync"
@@ -114,6 +115,10 @@ func (h *Handler) UpdateRestaurant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.store.UpdateRestaurant(r.Context(), id, input); err != nil {
+		if errors.Is(err, model.ErrRestaurantChanged) {
+			h.renderRestaurantEditError(w, r, id, r.Form, "This restaurant changed while you were editing. Your draft has not been saved.")
+			return
+		}
 		slog.Error("update restaurant", "restaurant_id", id, "error", err)
 		h.renderRestaurantEditError(w, r, id, r.Form, "Could not save this restaurant. Please try again.")
 		return
@@ -318,6 +323,14 @@ func (h *Handler) restaurantInput(r *http.Request) (model.RestaurantInput, error
 		Category:         r.FormValue("category"),
 		IsChain:          r.FormValue("is_chain") == "true",
 		Closed:           r.FormValue("closed") == "true",
+	}
+	// Forms opened before versioning was added have no timestamp.
+	if r.PostForm.Has("updated_at") {
+		version, err := time.Parse(time.RFC3339Nano, r.PostForm.Get("updated_at"))
+		if err != nil {
+			return model.RestaurantInput{}, errors.New("invalid restaurant version")
+		}
+		input.ExpectedUpdatedAt = &version
 	}
 	if err := input.Validate(); err != nil {
 		return model.RestaurantInput{}, err

@@ -3,8 +3,13 @@
 <main class="page-band order-page">
   {{with .Restaurant}}
   {{$fields := $.RestaurantFields}}
-  {{if .GooglePlaceID}}<form id="restaurant-google-refresh-form" method="post" action="/restaurants/{{.ID}}/google-refresh">{{with $.ReturnVisitID}}<input type="hidden" name="return_visit_id" value="{{.}}">{{end}}</form>{{end}}
+  {{$stale := ne ($fields.Get "updated_at") .EditVersion}}
+  {{if and .GooglePlaceID (not $stale)}}<form id="restaurant-google-refresh-form" method="post" action="/restaurants/{{.ID}}/google-refresh">{{with $.ReturnVisitID}}<input type="hidden" name="return_visit_id" value="{{.}}">{{end}}</form>{{end}}
   <form class="wide-ticket log-form order-pad console-pad" method="post" action="/restaurants/{{.ID}}">
+    <input type="hidden" name="updated_at" value="{{$fields.Get "updated_at"}}">
+    {{if $stale}}
+      <p role="alert">This draft may be out of date. <a href="/restaurants/{{.ID}}/edit{{with $.ReturnVisitID}}?return_visit_id={{.}}{{end}}" hx-boost="false" target="_blank" rel="noopener">Open the latest version in a new tab</a> to compare and reapply your changes.</p>
+    {{end}}
     <div class="section-head console-head">
       <div><h1>Edit Restaurant</h1>{{if .GooglePlaceID}}<p>Google place: {{str .GooglePlaceID}}</p>{{end}}</div>
       <a class="secondary-button" href="/restaurants/{{.ID}}">Cancel</a>
@@ -24,10 +29,15 @@
     </section>
     <div class="form-actions console-actions">
       <div>{{with $.ReturnVisitID}}<a class="secondary-button" href="/visits/{{.}}/edit">Return to Edit Dine</a>{{end}}</div>
-      <div class="section-actions"><label class="inline-check"><input type="checkbox" name="is_chain" value="true" {{if eq ($fields.Get "is_chain") "true"}}checked{{end}}> Mark as chain</label><label class="inline-check"><input type="checkbox" name="closed" value="true" {{if eq ($fields.Get "closed") "true"}}checked{{end}}> Permanently closed{{with .ClosedAt}} since {{calendarDate .}}{{end}}</label>{{if .GooglePlaceID}}<button class="secondary-button" type="submit" form="restaurant-google-refresh-form">Refresh Google Info</button>{{end}}<button class="primary-button">Save Restaurant</button></div>
+      <div class="section-actions">
+        <label class="inline-check"><input type="checkbox" name="is_chain" value="true" {{if eq ($fields.Get "is_chain") "true"}}checked{{end}}> Mark as chain</label>
+        <label class="inline-check"><input type="checkbox" name="closed" value="true" {{if eq ($fields.Get "closed") "true"}}checked{{end}}> Permanently closed{{with .ClosedAt}} since {{calendarDate .}}{{end}}</label>
+        {{if and .GooglePlaceID (not $stale)}}<button class="secondary-button" type="submit" form="restaurant-google-refresh-form">Refresh Google Info</button>{{end}}
+        <button class="primary-button"{{if $stale}} disabled{{end}}>Save Restaurant</button>
+      </div>
     </div>
   </form>
-  {{if not .HasGooglePlace}}
+  {{if not (or .HasGooglePlace $stale)}}
   <section class="wide-ticket place-finder" id="link-google-place">
     <h2>Link to Google place</h2>
     <p class="place-finder-help">Link this restaurant to its Google place to fill in the address, phone, website and rating. Google's values replace the ones saved here.</p>

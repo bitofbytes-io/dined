@@ -245,6 +245,9 @@ func (m *MemoryStore) UpdateRestaurant(_ context.Context, id uuid.UUID, input mo
 		if m.restaurants[i].ID != id {
 			continue
 		}
+		if input.ExpectedUpdatedAt != nil && !m.restaurants[i].UpdatedAt.Equal(*input.ExpectedUpdatedAt) {
+			return model.ErrRestaurantChanged
+		}
 		m.restaurants[i].Name = strings.TrimSpace(input.Name)
 		m.restaurants[i].Address = nullableString(input.Address)
 		m.restaurants[i].City = nullableString(input.City)

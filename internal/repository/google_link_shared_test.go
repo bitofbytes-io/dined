@@ -38,6 +38,11 @@ func assertLinkRestaurantGooglePlace(t *testing.T, store DinerStore) {
 	if err := store.LinkRestaurantGooglePlace(ctx, manual.ID, link); err != nil {
 		t.Fatalf("link: %v", err)
 	}
+	// Retrying an edit opened before the link cannot erase the new details.
+	stale := model.RestaurantInput{Name: manual.Name, Address: manualInput.Address, ExpectedUpdatedAt: &manual.UpdatedAt}
+	if err := store.UpdateRestaurant(ctx, manual.ID, stale); !errors.Is(err, model.ErrRestaurantChanged) {
+		t.Fatalf("edit opened before link: %v", err)
+	}
 	got := storeRestaurantByID(t, store, manual.ID)
 	if got.Name != "Google Name Kitchen" || valueOrEmpty(got.Address) != "9 Google Way" || valueOrEmpty(got.City) != "Cary" ||
 		valueOrEmpty(got.GooglePlaceID) != "place-google-kitchen" {

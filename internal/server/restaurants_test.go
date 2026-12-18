@@ -103,13 +103,20 @@ func TestRestaurantEditKeepsRejectedDraft(t *testing.T) {
 	store := repository.NewMemoryStore()
 	router, token := newAuthenticatedTestRouter(t, store)
 	r := findRestaurant(t, store, "Hank")
-	form := url.Values{"restaurant_name": {"Edited Diner"}, "address": {"New address"}, "google_rating": {"6"}, "closed": {"true"}, "google_place_id": {"forged"}}
-	body := postForm(router, token, "/restaurants/"+r.ID.String(), form).Body.String()
-	testutil.CheckFields(t, testutil.Form(t, body, "/restaurants/"+r.ID.String()), map[string]string{
+	path := "/restaurants/" + r.ID.String()
+	edit := getWithSession(router, token, path+"/edit")
+	testutil.CheckFields(t, testutil.Form(t, edit.Body.String(), path), map[string]string{"updated_at": r.EditVersion()})
+	form := url.Values{"updated_at": {r.EditVersion()}, "restaurant_name": {"Edited Diner"}, "address": {"New address"}, "google_rating": {"6"}, "closed": {"true"}, "google_place_id": {"forged"}}
+	body := postForm(router, token, path, form).Body.String()
+	testutil.CheckFields(t, testutil.Form(t, body, path), map[string]string{
+		"updated_at":      r.EditVersion(),
 		"restaurant_name": "Edited Diner", "address": "New address", "google_rating": "6", "closed": "true", "city": "",
 	})
 	if !strings.Contains(body, "rating from Google must be between 0 and 5") || !strings.Contains(body, "demo-hanks") {
 		t.Error("missing error or saved Google identity")
+	}
+	if strings.Contains(body, "Open the latest version") {
+		t.Error("unchanged restaurant should allow a retry")
 	}
 	if strings.Contains(body, "forged") {
 		t.Error("draft replaced place ID")
@@ -117,5 +124,41 @@ func TestRestaurantEditKeepsRejectedDraft(t *testing.T) {
 	got, err := store.Restaurant(t.Context(), r.ID)
 	if err != nil || got.Name != r.Name || got.IsClosed() || *got.Address != *r.Address {
 		t.Fatalf("stored restaurant changed: %v %v", got, err)
+	}
+	form.Set("google_rating", "4")
+	if rec := postForm(router, token, path, form); rec.Code != http.StatusSeeOther {
+		t.Fatalf("corrected draft status = %d", rec.Code)
+	}
+}
+
+func TestRestaurantRetryCannotUndoConcurrentClosure(t *testing.T) {
+	store := repository.NewMemoryStore()
+	router, token := newAuthenticatedTestRouter(t, store)
+	r := findRestaurant(t, store, "Hank")
+	path := "/restaurants/" + r.ID.String()
+	draft := url.Values{"updated_at": {r.EditVersion()}, "restaurant_name": {"My draft"}}
+	postRestaurantForm(t, router, token, r, true)
+
+	// Validation reloads the current restaurant. It must not give the old
+	// draft the newer version, even if the user fixes the rejected rating.
+	for _, rating := range []string{"6", "4"} {
+		draft.Set("google_rating", rating)
+		body := postForm(router, token, path, draft).Body.String()
+		form := testutil.Form(t, body, path)
+		testutil.CheckFields(t, form, map[string]string{
+			"updated_at": r.EditVersion(), "restaurant_name": "My draft", "google_rating": rating,
+		})
+		for node := range form.Descendants() {
+			if node.Data == "button" && !testutil.HasAttr(node, "disabled") {
+				t.Error("stale draft allows submission")
+			}
+		}
+		if !strings.Contains(body, "Open the latest version") {
+			t.Fatal("stale draft should direct the editor to the current restaurant")
+		}
+	}
+	got, err := store.Restaurant(t.Context(), r.ID)
+	if err != nil || got == nil || !got.IsClosed() || got.Name != r.Name {
+		t.Fatalf("retry replaced the closed restaurant: %v %v", got, err)
 	}
 }

@@ -22,16 +22,17 @@ func setRestaurantClosed(t *testing.T, store DinerStore, id uuid.UUID, closed bo
 		t.Fatalf("restaurant = %#v, err = %v", restaurant, err)
 	}
 	input := model.RestaurantInput{
-		Name:             restaurant.Name,
-		Address:          valueOrEmpty(restaurant.Address),
-		City:             valueOrEmpty(restaurant.City),
-		Phone:            valueOrEmpty(restaurant.Phone),
-		Website:          valueOrEmpty(restaurant.Website),
-		GoogleRating:     restaurant.GoogleRating,
-		GooglePriceLevel: restaurant.GooglePriceLevel,
-		Category:         valueOrEmpty(restaurant.Category),
-		IsChain:          restaurant.IsChain,
-		Closed:           closed,
+		ExpectedUpdatedAt: &restaurant.UpdatedAt,
+		Name:              restaurant.Name,
+		Address:           valueOrEmpty(restaurant.Address),
+		City:              valueOrEmpty(restaurant.City),
+		Phone:             valueOrEmpty(restaurant.Phone),
+		Website:           valueOrEmpty(restaurant.Website),
+		GoogleRating:      restaurant.GoogleRating,
+		GooglePriceLevel:  restaurant.GooglePriceLevel,
+		Category:          valueOrEmpty(restaurant.Category),
+		IsChain:           restaurant.IsChain,
+		Closed:            closed,
 	}
 	if err := store.UpdateRestaurant(ctx, id, input); err != nil {
 		t.Fatalf("update restaurant closed=%v: %v", closed, err)
