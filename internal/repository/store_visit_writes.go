@@ -85,15 +85,7 @@ func (s *Store) resolveRestaurant(ctx context.Context, tx pgx.Tx, input model.Vi
 			return uuid.Nil, err
 		}
 		id := *input.RestaurantID
-		err := fillRestaurantDetails(ctx, tx, id, withoutPlaceDetails(input))
-		if isPlaceUniqueViolation(err) {
-			// Release the connection before looking up the concurrent owner.
-			if rollbackErr := tx.Rollback(ctx); rollbackErr != nil {
-				return uuid.Nil, fmt.Errorf("rollback place link: %w", rollbackErr)
-			}
-			return uuid.Nil, s.placeOwnedConflict(ctx, id, strings.TrimSpace(input.GooglePlaceID))
-		}
-		return id, err
+		return id, s.fillRestaurantDetails(ctx, tx, id, withoutPlaceDetails(input))
 	}
 
 	var id uuid.UUID
@@ -107,7 +99,7 @@ func (s *Store) resolveRestaurant(ctx context.Context, tx pgx.Tx, input model.Vi
 			WHERE google_place_id = $1
 			LIMIT 1`, *placeID).Scan(&id)
 		if err == nil {
-			return id, fillRestaurantDetails(ctx, tx, id, input)
+			return id, s.fillRestaurantDetails(ctx, tx, id, input)
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return uuid.Nil, fmt.Errorf("find restaurant by place id: %w", err)
@@ -131,7 +123,7 @@ func (s *Store) resolveRestaurant(ctx context.Context, tx pgx.Tx, input model.Vi
 			return uuid.Nil, model.ErrAmbiguousRestaurant
 		}
 		if err == nil {
-			return id, fillRestaurantDetails(ctx, tx, id, input)
+			return id, s.fillRestaurantDetails(ctx, tx, id, input)
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return uuid.Nil, fmt.Errorf("find restaurant by name and address: %w", err)
@@ -193,7 +185,7 @@ func checkChosenRestaurantPlace(ctx context.Context, tx pgx.Tx, id uuid.UUID, go
 	// commits first and is seen here.
 	err := tx.QueryRow(ctx, `SELECT name, google_place_id FROM restaurants WHERE id = $1 FOR UPDATE`, id).Scan(&name, &chosenPlaceID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
+		return model.ErrRestaurantNotFound
 	}
 	if err != nil {
 		return fmt.Errorf("find chosen restaurant: %w", err)
@@ -231,9 +223,9 @@ func withoutPlaceDetails(input model.VisitInput) model.VisitInput {
 
 // fillRestaurantDetails copies the input's address, city, place ID, category
 // and Google metadata onto the restaurant wherever it has no value yet.
-func fillRestaurantDetails(ctx context.Context, tx pgx.Tx, id uuid.UUID, input model.VisitInput) error {
+func (s *Store) fillRestaurantDetails(ctx context.Context, tx pgx.Tx, id uuid.UUID, input model.VisitInput) error {
 	latitude, longitude, phone, website, googleRating, googlePriceLevel := googleMetadataValues(input.GoogleMetadata)
-	_, err := tx.Exec(ctx, `
+	result, err := tx.Exec(ctx, `
 		UPDATE restaurants
 		SET address = COALESCE(restaurants.address, $2),
 		    city = COALESCE(restaurants.city, $3),
@@ -259,8 +251,19 @@ func fillRestaurantDetails(ctx context.Context, tx pgx.Tx, id uuid.UUID, input m
 		googlePriceLevel,
 		nullableString(input.Category),
 	)
+	if isPlaceUniqueViolation(err) {
+		// A concurrent save linked this place after the match. Release the
+		// connection before querying the winning restaurant via the pool.
+		if rollbackErr := tx.Rollback(ctx); rollbackErr != nil {
+			return fmt.Errorf("rollback place link: %w", rollbackErr)
+		}
+		return s.placeOwnedConflict(ctx, id, strings.TrimSpace(input.GooglePlaceID))
+	}
 	if err != nil {
 		return fmt.Errorf("fill restaurant details: %w", err)
+	}
+	if result.RowsAffected() == 0 {
+		return model.ErrRestaurantNotFound
 	}
 	return nil
 }

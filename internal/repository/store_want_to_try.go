@@ -77,15 +77,6 @@ func (s *Store) SaveWantToTry(ctx context.Context, input model.WantToTryInput) (
 	if err := checkPicker(ctx, tx, input.SuggestedByID); err != nil {
 		return nil, err
 	}
-	if input.RestaurantID != nil {
-		var exists bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM restaurants WHERE id = $1)`, *input.RestaurantID).Scan(&exists); err != nil {
-			return nil, fmt.Errorf("check want to try restaurant: %w", err)
-		}
-		if !exists {
-			return nil, model.ErrRestaurantNotFound
-		}
-	}
 	restaurantID, err := s.resolveRestaurant(ctx, tx, input.VisitInput())
 	if err != nil {
 		return nil, err

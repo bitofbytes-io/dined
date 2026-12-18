@@ -231,24 +231,31 @@ func createVisitDuringPlaceLink(t *testing.T, store *Store, restaurantID uuid.UU
 	return got.id, got.err
 }
 
-func TestTwoChosenRestaurantsClaimTheSamePlace(t *testing.T) {
-	store := postgresStore(t)
-	a := createTestVisit(t, store, postgresVisitInput(t, store, "A"))
-	b := createTestVisit(t, store, postgresVisitInput(t, store, "B"))
-	in := postgresVisitInput(t, store, "B")
-	in.RestaurantID = &b.Restaurant.ID
-	in.GooglePlaceID = "new-shared-place"
-	in.GoogleMetadata = googleOwnedMetadata()
+func TestTwoRestaurantsClaimTheSamePlace(t *testing.T) {
+	for _, match := range []string{"chosen", "name and address"} {
+		t.Run(match, func(t *testing.T) {
+			store := postgresStore(t)
+			a := createTestVisit(t, store, postgresVisitInput(t, store, "A"))
+			in := postgresVisitInput(t, store, "B")
+			in.Address = "21 Main"
+			b := createTestVisit(t, store, in)
+			if match == "chosen" {
+				in.RestaurantID = &b.Restaurant.ID
+			}
+			in.GooglePlaceID = "new-shared-place"
+			in.GoogleMetadata = googleOwnedMetadata()
 
-	_, err := createVisitDuringPlaceLink(t, store, a.Restaurant.ID, in.GooglePlaceID, in)
-	var conflict *model.PlaceConflictError
-	if !errors.As(err, &conflict) || conflict.Owner != "A" || conflict.Restaurant != "B" {
-		t.Fatalf("expected a conflict naming A and B, got %v", err)
-	}
-	if got := storeVisitCount(t, store); got != 2 {
-		t.Fatalf("visit count = %d, want 2", got)
-	}
-	if r := storeRestaurantByID(t, store, b.Restaurant.ID); r.GooglePlaceID != nil || r.GoogleRating != nil {
-		t.Fatalf("B acquired a link or place metadata after a failed save")
+			_, err := createVisitDuringPlaceLink(t, store, a.Restaurant.ID, in.GooglePlaceID, in)
+			var conflict *model.PlaceConflictError
+			if !errors.As(err, &conflict) || conflict.Owner != "A" || conflict.Restaurant != "B" {
+				t.Fatalf("expected a conflict naming A and B, got %v", err)
+			}
+			if got := storeVisitCount(t, store); got != 2 {
+				t.Fatalf("visit count = %d, want 2", got)
+			}
+			if r := storeRestaurantByID(t, store, b.Restaurant.ID); r.GooglePlaceID != nil || r.GoogleRating != nil {
+				t.Fatalf("B acquired a link or place metadata after a failed save")
+			}
+		})
 	}
 }

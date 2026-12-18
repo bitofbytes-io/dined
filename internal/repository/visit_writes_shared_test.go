@@ -177,6 +177,8 @@ func assertVisitReferences(t *testing.T, store DinerStore) {
 		}
 		if _, err := store.CreateVisit(ctx, bad); err == nil {
 			t.Errorf("accepted unknown %s on create", kind)
+		} else if kind == "restaurant" && !errors.Is(err, model.ErrRestaurantNotFound) {
+			t.Errorf("unknown restaurant on create: %v", err)
 		}
 		if err := store.UpdateVisit(ctx, v.ID, bad); err == nil {
 			t.Errorf("accepted unknown %s on edit", kind)
