@@ -39,9 +39,9 @@ func NewMemoryStore() *MemoryStore {
 			Name:          "Hank's Downtown Diner",
 			Address:       strPtr("101 Main Street"),
 			City:          strPtr("Raleigh"),
-			Latitude:      floatPtr(35.7796),
-			Longitude:     floatPtr(-78.6382),
-			GoogleRating:  floatPtr(4.3),
+			Latitude:      new(35.7796),
+			Longitude:     new(-78.6382),
+			GoogleRating:  new(4.3),
 			Category:      strPtr("American"),
 			IsChain:       false,
 			CreatedAt:     now,
@@ -53,9 +53,9 @@ func NewMemoryStore() *MemoryStore {
 			Name:          "El Patio Verde",
 			Address:       strPtr("42 Garden Avenue"),
 			City:          strPtr("Apex"),
-			Latitude:      floatPtr(35.7327),
-			Longitude:     floatPtr(-78.8503),
-			GoogleRating:  floatPtr(4.6),
+			Latitude:      new(35.7327),
+			Longitude:     new(-78.8503),
+			GoogleRating:  new(4.6),
 			Category:      strPtr("Mexican"),
 			IsChain:       false,
 			CreatedAt:     now,
@@ -67,9 +67,9 @@ func NewMemoryStore() *MemoryStore {
 			Name:          "Saffron Counter",
 			Address:       strPtr("8 Market Lane"),
 			City:          strPtr("Cary"),
-			Latitude:      floatPtr(35.7915),
-			Longitude:     floatPtr(-78.7811),
-			GoogleRating:  floatPtr(4.1),
+			Latitude:      new(35.7915),
+			Longitude:     new(-78.7811),
+			GoogleRating:  new(4.1),
 			Category:      strPtr("Indian"),
 			IsChain:       true,
 			CreatedAt:     now,
@@ -119,18 +119,7 @@ func demoVisit(restaurant model.Restaurant, picker *model.Person, visitedAt time
 	}
 }
 
-func valueOrEmpty(value *string) string {
-	if value == nil {
-		return ""
-	}
-	return *value
-}
-
 func strPtr(value string) *string {
-	return &value
-}
-
-func floatPtr(value float64) *float64 {
 	return &value
 }
 
@@ -140,10 +129,6 @@ func floatPtrOrNil(value *float64) *float64 {
 	}
 	copy := *value
 	return &copy
-}
-
-func intPtr(value int) *int {
-	return &value
 }
 
 func intPtrOrNil(value *int) *int {

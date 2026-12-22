@@ -337,3 +337,11 @@ type CuisineRestaurantStat struct {
 	RatingCount   int
 	VisitCount    int
 }
+
+// ValueOrEmpty returns the pointed-to string, or "" if value is nil.
+func ValueOrEmpty(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}

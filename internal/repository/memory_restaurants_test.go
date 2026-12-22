@@ -83,8 +83,8 @@ func TestMemoryStoreUpdateRestaurantGoogleMetadataRefreshesExistingValues(t *tes
 		City:             "Garner",
 		Phone:            "919-555-0199",
 		Website:          "https://old.example",
-		GoogleRating:     floatPtr(4.1),
-		GooglePriceLevel: intPtr(1),
+		GoogleRating:     new(4.1),
+		GooglePriceLevel: new(1),
 		Category:         "Southern",
 	}); err != nil {
 		t.Fatal(err)

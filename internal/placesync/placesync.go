@@ -34,16 +34,16 @@ func EnrichVisitInput(ctx context.Context, client DetailsClient, input model.Vis
 func MetadataFromPlace(place places.Place) model.GoogleRestaurantMetadata {
 	var metadata model.GoogleRestaurantMetadata
 	if place.Location.Latitude != 0 || place.Location.Longitude != 0 {
-		metadata.Latitude = floatPtr(place.Location.Latitude)
-		metadata.Longitude = floatPtr(place.Location.Longitude)
+		metadata.Latitude = new(place.Location.Latitude)
+		metadata.Longitude = new(place.Location.Longitude)
 	}
 	metadata.Phone = strings.TrimSpace(place.Phone)
 	metadata.Website = strings.TrimSpace(place.Website)
 	if place.Rating > 0 {
-		metadata.GoogleRating = floatPtr(place.Rating)
+		metadata.GoogleRating = new(place.Rating)
 	}
 	if priceLevel := places.PriceLevelNumber(place.PriceLevel); priceLevel > 0 {
-		metadata.GooglePriceLevel = intPtr(priceLevel)
+		metadata.GooglePriceLevel = new(priceLevel)
 	}
 	metadata.Category = places.Category(place)
 	return metadata
@@ -109,12 +109,4 @@ func applyPlaceDetails(input model.VisitInput, place places.Place) model.VisitIn
 	}
 	input.GoogleMetadata = metadata
 	return input
-}
-
-func floatPtr(value float64) *float64 {
-	return &value
-}
-
-func intPtr(value int) *int {
-	return &value
 }

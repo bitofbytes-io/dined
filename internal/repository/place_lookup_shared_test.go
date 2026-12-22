@@ -3,6 +3,8 @@ package repository
 import (
 	"context"
 	"testing"
+
+	"github.com/bitofbytes-io/dined/internal/model"
 )
 
 // assertRestaurantsByPlaceIDs checks that a batch of Google place IDs finds
@@ -35,7 +37,7 @@ func assertRestaurantsByPlaceIDs(t *testing.T, store DinerStore) {
 	if got := found["place-linked"]; got.ID != linked.ID || got.Name != "Linked Diner" || got.Phone != nil {
 		t.Fatalf("place-linked = %#v, want %s without a phone", got, linked.ID)
 	}
-	if got := found["place-other"]; got.ID != otherRestaurant.ID || valueOrEmpty(got.Phone) != other.GoogleMetadata.Phone {
+	if got := found["place-other"]; got.ID != otherRestaurant.ID || model.ValueOrEmpty(got.Phone) != other.GoogleMetadata.Phone {
 		t.Fatalf("place-other = %#v, want %s with its own phone", got, otherRestaurant.ID)
 	}
 

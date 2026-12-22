@@ -24,13 +24,13 @@ func setRestaurantClosed(t *testing.T, store DinerStore, id uuid.UUID, closed bo
 	input := model.RestaurantInput{
 		ExpectedUpdatedAt: &restaurant.UpdatedAt,
 		Name:              restaurant.Name,
-		Address:           valueOrEmpty(restaurant.Address),
-		City:              valueOrEmpty(restaurant.City),
-		Phone:             valueOrEmpty(restaurant.Phone),
-		Website:           valueOrEmpty(restaurant.Website),
+		Address:           model.ValueOrEmpty(restaurant.Address),
+		City:              model.ValueOrEmpty(restaurant.City),
+		Phone:             model.ValueOrEmpty(restaurant.Phone),
+		Website:           model.ValueOrEmpty(restaurant.Website),
 		GoogleRating:      restaurant.GoogleRating,
 		GooglePriceLevel:  restaurant.GooglePriceLevel,
-		Category:          valueOrEmpty(restaurant.Category),
+		Category:          model.ValueOrEmpty(restaurant.Category),
 		IsChain:           restaurant.IsChain,
 		Closed:            closed,
 	}

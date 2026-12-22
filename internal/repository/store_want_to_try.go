@@ -136,7 +136,7 @@ func scanWantToTryItem(row pgx.Row) (model.WantToTryItem, error) {
 		return model.WantToTryItem{}, fmt.Errorf("scan want to try: %w", err)
 	}
 	if personID != nil {
-		item.SuggestedBy = &model.Person{ID: *personID, Name: valueOrEmpty(personName), AvatarColor: valueOrEmpty(personAvatarColor)}
+		item.SuggestedBy = &model.Person{ID: *personID, Name: model.ValueOrEmpty(personName), AvatarColor: model.ValueOrEmpty(personAvatarColor)}
 	}
 	return item, nil
 }

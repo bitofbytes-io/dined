@@ -44,8 +44,8 @@ func assertLinkRestaurantGooglePlace(t *testing.T, store DinerStore) {
 		t.Fatalf("edit opened before link: %v", err)
 	}
 	got := storeRestaurantByID(t, store, manual.ID)
-	if got.Name != "Google Name Kitchen" || valueOrEmpty(got.Address) != "9 Google Way" || valueOrEmpty(got.City) != "Cary" ||
-		valueOrEmpty(got.GooglePlaceID) != "place-google-kitchen" {
+	if got.Name != "Google Name Kitchen" || model.ValueOrEmpty(got.Address) != "9 Google Way" || model.ValueOrEmpty(got.City) != "Cary" ||
+		model.ValueOrEmpty(got.GooglePlaceID) != "place-google-kitchen" {
 		t.Fatalf("linked restaurant = %#v, want Google's values", got)
 	}
 	assertRestaurantGoogleMetadata(t, got, link.Metadata)
@@ -59,7 +59,7 @@ func assertLinkRestaurantGooglePlace(t *testing.T, store DinerStore) {
 		t.Fatalf("relink same place: %v", err)
 	}
 	got = storeRestaurantByID(t, store, manual.ID)
-	if got.Name != "Google Name Kitchen Too" || valueOrEmpty(got.Address) != "9 Google Way" || valueOrEmpty(got.Category) != "American" {
+	if got.Name != "Google Name Kitchen Too" || model.ValueOrEmpty(got.Address) != "9 Google Way" || model.ValueOrEmpty(got.Category) != "American" {
 		t.Fatalf("relinked restaurant = %#v, want the new name and the other fields kept", got)
 	}
 
@@ -75,8 +75,8 @@ func assertLinkRestaurantGooglePlace(t *testing.T, store DinerStore) {
 	if !errors.As(err, &conflict) || conflict.Owner != "" {
 		t.Fatalf("relink to another place err = %v, want a conflict without an owner", err)
 	}
-	if got := storeRestaurantByID(t, store, manual.ID); valueOrEmpty(got.GooglePlaceID) != "place-google-kitchen" {
-		t.Fatalf("place ID = %q, want it kept", valueOrEmpty(got.GooglePlaceID))
+	if got := storeRestaurantByID(t, store, manual.ID); model.ValueOrEmpty(got.GooglePlaceID) != "place-google-kitchen" {
+		t.Fatalf("place ID = %q, want it kept", model.ValueOrEmpty(got.GooglePlaceID))
 	}
 	if err := store.LinkRestaurantGooglePlace(ctx, uuid.New(), googleLinkFor("place-x")); !errors.Is(err, model.ErrRestaurantNotFound) {
 		t.Fatalf("link unknown restaurant err = %v, want ErrRestaurantNotFound", err)

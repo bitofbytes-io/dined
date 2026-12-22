@@ -140,7 +140,7 @@ func filterSpinChoices(choices []ui.SpinChoice, filter string) []ui.SpinChoice {
 	}
 	var matching []ui.SpinChoice
 	for _, choice := range choices {
-		if strings.EqualFold(strings.TrimSpace(valueOrEmpty(field(choice.Restaurant))), value) {
+		if strings.EqualFold(strings.TrimSpace(model.ValueOrEmpty(field(choice.Restaurant))), value) {
 			matching = append(matching, choice)
 		}
 	}

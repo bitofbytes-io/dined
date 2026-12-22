@@ -168,10 +168,10 @@ func assertChosenRestaurantMatchingPlaceAccepted(t *testing.T, store DinerStore)
 	same.Address = " 1 Test Way "
 	same.GoogleMetadata = googleOwnedMetadata()
 	filled := createPlaceTestRestaurant(t, store, same)
-	if filled.ID != linked.ID || valueOrEmpty(filled.Category) != "Coffee" {
+	if filled.ID != linked.ID || model.ValueOrEmpty(filled.Category) != "Coffee" {
 		t.Fatalf("own place ID should preserve the restaurant and category: %#v", filled)
 	}
-	if valueOrEmpty(filled.Address) != "1 Test Way" {
+	if model.ValueOrEmpty(filled.Address) != "1 Test Way" {
 		t.Fatalf("linked restaurant should gain the trimmed address: %#v", filled)
 	}
 	assertRestaurantGoogleMetadata(t, filled, same.GoogleMetadata)
@@ -193,11 +193,11 @@ func assertChosenRestaurantMatchingPlaceAccepted(t *testing.T, store DinerStore)
 	link.Address = "9 Elm Street"
 	link.GoogleMetadata = googleOwnedMetadata()
 	got := createPlaceTestRestaurant(t, store, link)
-	if got.ID != unlinked.ID || got.Name != manual.RestaurantName || valueOrEmpty(got.Category) != manual.Category ||
-		valueOrEmpty(got.GooglePlaceID) != link.GooglePlaceID || valueOrEmpty(got.City) != link.City {
+	if got.ID != unlinked.ID || got.Name != manual.RestaurantName || model.ValueOrEmpty(got.Category) != manual.Category ||
+		model.ValueOrEmpty(got.GooglePlaceID) != link.GooglePlaceID || model.ValueOrEmpty(got.City) != link.City {
 		t.Fatalf("unowned place ID should link the chosen restaurant and fill only missing details: %#v", got)
 	}
-	if valueOrEmpty(got.Address) != link.Address {
+	if model.ValueOrEmpty(got.Address) != link.Address {
 		t.Fatalf("newly linked restaurant should gain the missing address: %#v", got)
 	}
 	assertRestaurantGoogleMetadata(t, got, link.GoogleMetadata)

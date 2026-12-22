@@ -42,7 +42,7 @@ func assertUpdateVisitReplacesRatingsTagsAndNotes(t *testing.T, store DinerStore
 
 	updated := visitByID(t, store, created.ID)
 	if !updated.VisitedAt.Equal(update.VisitedAt) || updated.Picker == nil || updated.Picker.ID != caleb.ID ||
-		updated.PriceLevel != update.PriceLevel || valueOrEmpty(updated.Notes) != update.Notes {
+		updated.PriceLevel != update.PriceLevel || model.ValueOrEmpty(updated.Notes) != update.Notes {
 		t.Fatalf("visit fields were not updated: %#v", updated)
 	}
 	if len(updated.Ratings) != 2 || updated.Ratings[0].Person.ID != daniel.ID || updated.Ratings[0].Score != 9 ||

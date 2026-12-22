@@ -223,7 +223,7 @@ func (s *Store) scanVisits(ctx context.Context, rows pgx.Rows, photos photoDetai
 			return nil, fmt.Errorf("scan visit: %w", err)
 		}
 		if pickerID != nil {
-			visit.Picker = &model.Person{ID: *pickerID, Name: valueOrEmpty(pickerName), AvatarColor: valueOrEmpty(pickerAvatarColor)}
+			visit.Picker = &model.Person{ID: *pickerID, Name: model.ValueOrEmpty(pickerName), AvatarColor: model.ValueOrEmpty(pickerAvatarColor)}
 		}
 		visits = append(visits, visit)
 	}

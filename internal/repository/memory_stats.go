@@ -22,7 +22,7 @@ func (m *MemoryStore) Stats(context.Context) (model.Stats, error) {
 	cities := map[string]struct{}{}
 	restaurantCities := map[uuid.UUID]string{}
 	for _, restaurant := range m.restaurants {
-		restaurantCities[restaurant.ID] = strings.TrimSpace(valueOrEmpty(restaurant.City))
+		restaurantCities[restaurant.ID] = strings.TrimSpace(model.ValueOrEmpty(restaurant.City))
 	}
 	ratingsByRestaurantID := map[uuid.UUID]*restaurantRatingAggregate{}
 	ratingsByCuisineRestaurantID := map[string]map[uuid.UUID]*restaurantRatingAggregate{}
@@ -31,7 +31,7 @@ func (m *MemoryStore) Stats(context.Context) (model.Stats, error) {
 		visitedRestaurants[visit.Restaurant.ID] = struct{}{}
 		city := restaurantCities[visit.Restaurant.ID]
 		if city == "" {
-			city = strings.TrimSpace(valueOrEmpty(visit.Restaurant.City))
+			city = strings.TrimSpace(model.ValueOrEmpty(visit.Restaurant.City))
 		}
 		if city != "" {
 			cities[strings.ToLower(city)] = struct{}{}
@@ -46,7 +46,7 @@ func (m *MemoryStore) Stats(context.Context) (model.Stats, error) {
 			ratingsByRestaurantID[visit.Restaurant.ID] = restaurantAggregate
 		}
 		restaurantAggregate.visitCount++
-		cuisine := strings.TrimSpace(valueOrEmpty(visit.Restaurant.Category))
+		cuisine := strings.TrimSpace(model.ValueOrEmpty(visit.Restaurant.Category))
 		var cuisineAggregate *restaurantRatingAggregate
 		if cuisine != "" {
 			cuisineKey := strings.ToLower(cuisine)
@@ -175,7 +175,7 @@ func tasteProfiles(people []model.Person, visits []model.Visit) []model.PersonTa
 	}
 	byPerson := map[uuid.UUID]map[string]*categoryRatings{}
 	for _, visit := range visits {
-		category := strings.TrimSpace(valueOrEmpty(visit.Restaurant.Category))
+		category := strings.TrimSpace(model.ValueOrEmpty(visit.Restaurant.Category))
 		if category == "" || !visit.CountsInAggregates() {
 			continue
 		}

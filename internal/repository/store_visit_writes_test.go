@@ -174,14 +174,14 @@ func TestPostgresCreateVisitRechecksNameAndAddressAfterConcurrentLink(t *testing
 		t.Fatal(err)
 	}
 	first := visitByID(t, store, original.ID).Restaurant
-	if first.ID != original.Restaurant.ID || valueOrEmpty(first.GooglePlaceID) != "place-first" || first.Phone != nil {
+	if first.ID != original.Restaurant.ID || model.ValueOrEmpty(first.GooglePlaceID) != "place-first" || first.Phone != nil {
 		t.Errorf("first visit got restaurant %s, place %q, phone %q, want %s with place-first and no phone",
-			first.ID, valueOrEmpty(first.GooglePlaceID), valueOrEmpty(first.Phone), original.Restaurant.ID)
+			first.ID, model.ValueOrEmpty(first.GooglePlaceID), model.ValueOrEmpty(first.Phone), original.Restaurant.ID)
 	}
 	second := visitByID(t, store, *visitID).Restaurant
-	if second.ID == first.ID || valueOrEmpty(second.GooglePlaceID) != input.GooglePlaceID || valueOrEmpty(second.Phone) != input.GoogleMetadata.Phone {
+	if second.ID == first.ID || model.ValueOrEmpty(second.GooglePlaceID) != input.GooglePlaceID || model.ValueOrEmpty(second.Phone) != input.GoogleMetadata.Phone {
 		t.Errorf("second visit got restaurant %s, place %q, phone %q, want a separate restaurant with %q and %q",
-			second.ID, valueOrEmpty(second.GooglePlaceID), valueOrEmpty(second.Phone), input.GooglePlaceID, input.GoogleMetadata.Phone)
+			second.ID, model.ValueOrEmpty(second.GooglePlaceID), model.ValueOrEmpty(second.Phone), input.GooglePlaceID, input.GoogleMetadata.Phone)
 	}
 }
 

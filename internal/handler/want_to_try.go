@@ -224,7 +224,7 @@ func (h *Handler) wantToTryFormData(w http.ResponseWriter, r *http.Request, valu
 			return ui.PageData{}, false
 		}
 		data.WantToTryName = restaurant.Name
-		data.WantToTryAddress = valueOrEmpty(restaurant.Address)
+		data.WantToTryAddress = model.ValueOrEmpty(restaurant.Address)
 		data.WantToTryForm = url.Values{"restaurant_id": {id.String()}}
 	}
 	if data.WantToTryName == "" {
@@ -283,7 +283,7 @@ func (h *Handler) addWantToTrySheet(r *http.Request, data *ui.PageData) {
 	data.WantToTryKeys = make(map[string]bool, 2*len(items))
 	for _, item := range items {
 		data.WantToTryKeys[item.Restaurant.ID.String()] = true
-		if placeID := strings.TrimSpace(valueOrEmpty(item.Restaurant.GooglePlaceID)); placeID != "" {
+		if placeID := strings.TrimSpace(model.ValueOrEmpty(item.Restaurant.GooglePlaceID)); placeID != "" {
 			data.WantToTryKeys[placeID] = true
 		}
 	}
@@ -323,8 +323,8 @@ func (h *Handler) addWantToTryLogPrefill(r *http.Request, data *ui.PageData) err
 	}
 	data.Draft.Place = url.Values{
 		"restaurant_id": {item.Restaurant.ID.String()}, "restaurant_name": {item.Restaurant.Name},
-		"address": {valueOrEmpty(item.Restaurant.Address)}, "city": {valueOrEmpty(item.Restaurant.City)},
-		"category": {valueOrEmpty(item.Restaurant.Category)},
+		"address": {model.ValueOrEmpty(item.Restaurant.Address)}, "city": {model.ValueOrEmpty(item.Restaurant.City)},
+		"category": {model.ValueOrEmpty(item.Restaurant.Category)},
 	}
 	if item.Restaurant.GooglePriceLevel != nil {
 		data.Draft.PriceLevel = *item.Restaurant.GooglePriceLevel
@@ -371,11 +371,4 @@ func localPath(value, fallback string) string {
 		return fallback
 	}
 	return value
-}
-
-func valueOrEmpty(value *string) string {
-	if value == nil {
-		return ""
-	}
-	return *value
 }
