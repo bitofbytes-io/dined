@@ -220,7 +220,7 @@ func funcs() template.FuncMap {
 			return fmt.Sprintf("%.1f", n)
 		},
 		"photoThumbnailVersion": func() string { return model.PhotoThumbnailVersion },
-		"str":                   valueOrEmpty,
+		"str":                   model.ValueOrEmpty,
 		"floatInput": func(value *float64) string {
 			if value == nil {
 				return ""

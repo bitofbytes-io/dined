@@ -359,7 +359,7 @@ func (h *Handler) restaurantEditData(r *http.Request, id uuid.UUID) (ui.PageData
 	}
 	if !restaurant.HasGooglePlace() {
 		// The "Link to Google place" search starts from what we know of the restaurant.
-		data.PlaceQuery, data.PlaceNear = restaurant.Name, valueOrEmpty(restaurant.City)
+		data.PlaceQuery, data.PlaceNear = restaurant.Name, model.ValueOrEmpty(restaurant.City)
 	}
 	return data, nil
 }

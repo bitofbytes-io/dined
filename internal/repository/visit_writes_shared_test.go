@@ -27,8 +27,8 @@ func assertRestaurantGoogleMetadata(t *testing.T, r model.Restaurant, want model
 	got := model.GoogleRestaurantMetadata{
 		Latitude:         r.Latitude,
 		Longitude:        r.Longitude,
-		Phone:            valueOrEmpty(r.Phone),
-		Website:          valueOrEmpty(r.Website),
+		Phone:            model.ValueOrEmpty(r.Phone),
+		Website:          model.ValueOrEmpty(r.Website),
 		GoogleRating:     r.GoogleRating,
 		GooglePriceLevel: r.GooglePriceLevel,
 	}
@@ -52,10 +52,10 @@ func assertCreateVisitMatchesRestaurantByPlaceID(t *testing.T, store DinerStore)
 	second.City = "Raleigh"
 	second.Category = "Diner"
 	matched := createPlaceTestRestaurant(t, store, second)
-	if matched.ID != original.ID || matched.Name != first.RestaurantName || valueOrEmpty(matched.Category) != first.Category {
+	if matched.ID != original.ID || matched.Name != first.RestaurantName || model.ValueOrEmpty(matched.Category) != first.Category {
 		t.Fatalf("place ID should reuse the restaurant and preserve its name and category: %#v", matched)
 	}
-	if valueOrEmpty(matched.Address) != second.Address || valueOrEmpty(matched.City) != second.City {
+	if model.ValueOrEmpty(matched.Address) != second.Address || model.ValueOrEmpty(matched.City) != second.City {
 		t.Fatalf("missing restaurant values should be filled: %#v", matched)
 	}
 	if got, err := store.Restaurants(t.Context(), ""); err != nil || len(got) != 1 {
@@ -79,8 +79,8 @@ func assertCreateVisitMatchesRestaurantByNameAndAddress(t *testing.T, store Dine
 	if matched.ID != manual.ID || matched.Name != first.RestaurantName {
 		t.Fatalf("case-insensitive name and address should reuse %s: %#v", manual.ID, matched)
 	}
-	if valueOrEmpty(matched.GooglePlaceID) != second.GooglePlaceID || valueOrEmpty(matched.City) != second.City ||
-		valueOrEmpty(matched.Category) != second.Category {
+	if model.ValueOrEmpty(matched.GooglePlaceID) != second.GooglePlaceID || model.ValueOrEmpty(matched.City) != second.City ||
+		model.ValueOrEmpty(matched.Category) != second.Category {
 		t.Fatalf("matched restaurant should gain the place ID, city and category: %#v", matched)
 	}
 	assertRestaurantGoogleMetadata(t, matched, second.GoogleMetadata)
@@ -98,7 +98,7 @@ func assertCreateVisitMatchesRestaurantByNameAndAddress(t *testing.T, store Dine
 	}
 	other := first
 	other.Address = "9 Pine Street"
-	if got := createPlaceTestRestaurant(t, store, other); got.ID == manual.ID || valueOrEmpty(got.Address) != other.Address {
+	if got := createPlaceTestRestaurant(t, store, other); got.ID == manual.ID || model.ValueOrEmpty(got.Address) != other.Address {
 		t.Fatalf("a different address should create a separate restaurant: %#v", got)
 	}
 }
@@ -114,16 +114,16 @@ func assertCreateVisitPreservesRestaurantOverrides(t *testing.T, store DinerStor
 	original := createPlaceTestRestaurant(t, store, input)
 	override := model.RestaurantInput{
 		Name: "Corrected Diner", Address: "202 Corrected Way", City: "Garner",
-		Phone: "919-555-0100", GoogleRating: floatPtr(4.8), Category: "Southern",
+		Phone: "919-555-0100", GoogleRating: new(4.8), Category: "Southern",
 	}
 	if err := store.UpdateRestaurant(t.Context(), original.ID, override); err != nil {
 		t.Fatal(err)
 	}
 
 	got := createPlaceTestRestaurant(t, store, input)
-	if got.ID != original.ID || got.Name != override.Name || valueOrEmpty(got.Address) != override.Address ||
-		valueOrEmpty(got.City) != override.City || valueOrEmpty(got.Phone) != override.Phone ||
-		valueOrEmpty(got.Category) != override.Category || got.GoogleRating == nil || *got.GoogleRating != *override.GoogleRating {
+	if got.ID != original.ID || got.Name != override.Name || model.ValueOrEmpty(got.Address) != override.Address ||
+		model.ValueOrEmpty(got.City) != override.City || model.ValueOrEmpty(got.Phone) != override.Phone ||
+		model.ValueOrEmpty(got.Category) != override.Category || got.GoogleRating == nil || *got.GoogleRating != *override.GoogleRating {
 		t.Fatalf("restaurant override was overwritten: %#v", got)
 	}
 }

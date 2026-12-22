@@ -31,7 +31,7 @@ func visitForm(v *model.Visit) VisitForm {
 		VisitedAt:  apptime.FormatDatetimeLocal(v.VisitedAt),
 		PickerID:   pickerValue(v.Picker),
 		PriceLevel: v.PriceLevel,
-		Notes:      valueOrEmpty(v.Notes),
+		Notes:      model.ValueOrEmpty(v.Notes),
 		Photos:     v.Photos,
 		Ratings:    map[string]string{},
 		TagIDs:     map[string]bool{},
@@ -74,9 +74,9 @@ func (p PageData) RestaurantFields() url.Values {
 	r := p.Restaurant
 	values := url.Values{
 		"updated_at":      {r.EditVersion()},
-		"restaurant_name": {r.Name}, "address": {valueOrEmpty(r.Address)},
-		"city": {valueOrEmpty(r.City)}, "category": {valueOrEmpty(r.Category)},
-		"phone": {valueOrEmpty(r.Phone)}, "website": {valueOrEmpty(r.Website)},
+		"restaurant_name": {r.Name}, "address": {model.ValueOrEmpty(r.Address)},
+		"city": {model.ValueOrEmpty(r.City)}, "category": {model.ValueOrEmpty(r.Category)},
+		"phone": {model.ValueOrEmpty(r.Phone)}, "website": {model.ValueOrEmpty(r.Website)},
 		"is_chain": {strconv.FormatBool(r.IsChain)}, "closed": {strconv.FormatBool(r.IsClosed())},
 	}
 	if r.GoogleRating != nil {

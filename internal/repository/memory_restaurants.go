@@ -330,7 +330,7 @@ func (m *MemoryStore) matchRestaurant(input model.VisitInput) (int, error) {
 			continue
 		}
 		if address != "" && strings.EqualFold(strings.TrimSpace(r.Name), name) &&
-			strings.EqualFold(strings.TrimSpace(valueOrEmpty(r.Address)), address) {
+			strings.EqualFold(strings.TrimSpace(model.ValueOrEmpty(r.Address)), address) {
 			ambiguous = match >= 0
 			match = i
 		}
@@ -377,7 +377,7 @@ func (m *MemoryStore) applyGoogleMetadata(index int, metadata model.GoogleRestau
 	now := time.Now()
 	setFloat := func(field **float64, value *float64) {
 		if value != nil && (overwrite || *field == nil) {
-			*field = floatPtr(*value)
+			*field = new(*value)
 			restaurant.UpdatedAt = now
 		}
 	}
@@ -393,7 +393,7 @@ func (m *MemoryStore) applyGoogleMetadata(index int, metadata model.GoogleRestau
 	setString(&restaurant.Website, metadata.Website)
 	setFloat(&restaurant.GoogleRating, metadata.GoogleRating)
 	if metadata.GooglePriceLevel != nil && (overwrite || restaurant.GooglePriceLevel == nil) {
-		restaurant.GooglePriceLevel = intPtr(*metadata.GooglePriceLevel)
+		restaurant.GooglePriceLevel = new(*metadata.GooglePriceLevel)
 		restaurant.UpdatedAt = now
 	}
 	setString(&restaurant.Category, metadata.Category)

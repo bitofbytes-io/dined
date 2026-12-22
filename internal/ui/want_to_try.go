@@ -81,7 +81,7 @@ func WantToTryPlaceValues(place places.Place) url.Values {
 func wantToTryRestaurantLink(data PageData, restaurant model.Restaurant) WantToTryLink {
 	values := url.Values{}
 	values.Set("restaurant_id", restaurant.ID.String())
-	return wantToTryLink(data, restaurant.ID.String(), restaurant.Name, valueOrEmpty(restaurant.Address), values)
+	return wantToTryLink(data, restaurant.ID.String(), restaurant.Name, model.ValueOrEmpty(restaurant.Address), values)
 }
 
 func wantToTryLink(data PageData, key, name, address string, values url.Values) WantToTryLink {
@@ -106,12 +106,12 @@ func wantToTryIdea(person *model.Person) string {
 func wantToTryPlaceLine(restaurant model.Restaurant) string {
 	var parts []string
 	for _, value := range []*string{restaurant.Category, restaurant.City} {
-		if text := strings.TrimSpace(valueOrEmpty(value)); text != "" {
+		if text := strings.TrimSpace(model.ValueOrEmpty(value)); text != "" {
 			parts = append(parts, text)
 		}
 	}
 	if len(parts) == 0 {
-		return strings.TrimSpace(valueOrEmpty(restaurant.Address))
+		return strings.TrimSpace(model.ValueOrEmpty(restaurant.Address))
 	}
 	return strings.Join(parts, " · ")
 }
@@ -140,11 +140,4 @@ func plural(n int, unit string) string {
 		return "1 " + unit
 	}
 	return strconv.Itoa(n) + " " + unit + "s"
-}
-
-func valueOrEmpty(value *string) string {
-	if value == nil {
-		return ""
-	}
-	return *value
 }

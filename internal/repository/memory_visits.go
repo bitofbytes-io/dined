@@ -86,7 +86,7 @@ func (m *MemoryStore) matchingVisits(filter model.VisitFilter) []model.Visit {
 
 // visitMatches applies a VisitFilter the way the Postgres store's visitFilterSQL does.
 func visitMatches(visit model.Visit, filter model.VisitFilter) bool {
-	if cuisine := strings.TrimSpace(filter.Cuisine); cuisine != "" && !strings.EqualFold(strings.TrimSpace(valueOrEmpty(visit.Restaurant.Category)), cuisine) {
+	if cuisine := strings.TrimSpace(filter.Cuisine); cuisine != "" && !strings.EqualFold(strings.TrimSpace(model.ValueOrEmpty(visit.Restaurant.Category)), cuisine) {
 		return false
 	}
 	if filter.EverybodyPicked {
@@ -102,7 +102,7 @@ func visitMatches(visit model.Visit, filter model.VisitFilter) bool {
 	if filter.TagID != nil && !slices.ContainsFunc(visit.Tags, func(tag model.Tag) bool { return tag.ID == *filter.TagID }) {
 		return false
 	}
-	if city := strings.TrimSpace(filter.City); city != "" && !strings.EqualFold(strings.TrimSpace(valueOrEmpty(visit.Restaurant.City)), city) {
+	if city := strings.TrimSpace(filter.City); city != "" && !strings.EqualFold(strings.TrimSpace(model.ValueOrEmpty(visit.Restaurant.City)), city) {
 		return false
 	}
 	return filter.Year == 0 || visitYear(visit) == filter.Year
