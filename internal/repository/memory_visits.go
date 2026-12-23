@@ -75,9 +75,10 @@ func (m *MemoryStore) VisitFilterOptions(context.Context) (model.VisitFilterOpti
 
 // matchingVisits copies the visits that match filter, in no particular order. Callers hold the lock.
 func (m *MemoryStore) matchingVisits(filter model.VisitFilter) []model.Visit {
+	q := strings.ToLower(strings.TrimSpace(filter.Query))
 	var visits []model.Visit
 	for _, visit := range m.visits {
-		if visitMatches(visit, filter) {
+		if visitMatches(visit, filter) && (q == "" || m.restaurantMatches(visit.Restaurant, q)) {
 			visits = append(visits, visit)
 		}
 	}

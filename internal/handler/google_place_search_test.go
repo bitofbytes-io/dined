@@ -43,11 +43,11 @@ func getPage(handle http.HandlerFunc, target string) *httptest.ResponseRecorder 
 	return rec
 }
 
-func TestSearchNearNarrowsGoogleResults(t *testing.T) {
+func TestNearbyAreaNarrowsGoogleResults(t *testing.T) {
 	fake := &fakeGooglePlacesClient{configured: true, textPlaces: []places.Place{ramenPlace("ramen-1", "Bull City Ramen")}}
 	h := New(nil, repository.NewMemoryStore(), fake, nil, nil)
 
-	rec := getPage(h.Search, "/search?q=ramen&near=Durham")
+	rec := getPage(h.Nearby, "/nearby?q=ramen&near=Durham")
 
 	if len(fake.textQueries) != 1 || fake.textQueries[0] != "ramen near Durham" {
 		t.Fatalf("text queries = %v, want the area added to the query", fake.textQueries)
@@ -58,20 +58,8 @@ func TestSearchNearNarrowsGoogleResults(t *testing.T) {
 			t.Fatalf("search page missing %q:\n%s", want, body)
 		}
 	}
-	if rec := getPage(h.Search, "/search?q=ramen&near="+strings.Repeat("a", maxPlacesQueryLength+1)); rec.Code != http.StatusBadRequest {
+	if rec := getPage(h.Nearby, "/nearby?q=ramen&near="+strings.Repeat("a", maxPlacesQueryLength+1)); rec.Code != http.StatusBadRequest {
 		t.Fatalf("overlong near status = %d, want %d", rec.Code, http.StatusBadRequest)
-	}
-}
-
-func TestSearchRedirectKeepsNear(t *testing.T) {
-	for _, tt := range []struct{ q, near, want string }{
-		{"", "", "/search"},
-		{"Amigos", "", "/search?q=Amigos"},
-		{"ramen bar", "Durham, NC", "/search?near=Durham%2C+NC&q=ramen+bar"},
-	} {
-		if got := searchRedirect(tt.q, tt.near); got != tt.want {
-			t.Fatalf("searchRedirect(%q, %q) = %q, want %q", tt.q, tt.near, got, tt.want)
-		}
 	}
 }
 
@@ -154,7 +142,7 @@ func TestLogLookupFindsGooglePlacesKeepingTheDraft(t *testing.T) {
 	assertLogFormValues(t, body, map[string]string{"restaurant_name": "Typed Name", "address": "1 Typed St"})
 
 	// Following the first result's button posts the same draft and fills in the restaurant, as the
-	// Search and Nearby "Log this dine" links do, and leaves the rest of the dine alone.
+	// Nearby "Log this dine" links do, and leaves the rest of the dine alone.
 	rec = postLogLookup(h, paths[0], draft)
 
 	body = rec.Body.String()
@@ -170,44 +158,6 @@ func TestLogLookupFindsGooglePlacesKeepingTheDraft(t *testing.T) {
 	if !strings.Contains(body, "Google place loaded: Ramen 0") {
 		t.Fatalf("form does not say a Google place is loaded:\n%s", body)
 	}
-}
-
-func TestLogLookupKeepsWantToTryItem(t *testing.T) {
-	ctx := context.Background()
-	store := repository.NewMemoryStore()
-	hanks, err := store.Restaurants(ctx, "Hank")
-	if err != nil || len(hanks) != 1 {
-		t.Fatalf("restaurants = %v, err = %v", hanks, err)
-	}
-	saved, err := store.SaveWantToTry(ctx, model.WantToTryInput{RestaurantID: &hanks[0].ID})
-	if err != nil {
-		t.Fatal(err)
-	}
-	fake := &fakeGooglePlacesClient{configured: true, textPlaces: []places.Place{ramenPlace("ramen-1", "Bull City Ramen")}}
-	h := New(nil, store, fake, nil, nil)
-	draft, ratingField := logDraft(t, store)
-	draft.Set("want_to_try", saved.ID.String())
-	draft.Set("restaurant_name", hanks[0].Name)
-	draft.Set("restaurant_id", hanks[0].ID.String())
-	lookup := url.Values{"place_q": {"ramen"}, "lookup": {"search"}}
-	for key, values := range draft {
-		lookup[key] = values
-	}
-
-	body := postLogLookup(h, "/log/lookup", lookup).Body.String()
-
-	if got := strings.Count(body, `name="want_to_try" value="`+saved.ID.String()+`"`); got != 1 {
-		t.Fatalf("want_to_try fields = %d, want 1 on the dine form", got)
-	}
-	assertLogFormValues(t, body, map[string]string{ratingField: "8.5", "restaurant_name": hanks[0].Name, "restaurant_id": hanks[0].ID.String()})
-
-	// Choosing a place swaps the restaurant, and the Want to Try item stays.
-	paths := useThisPlacePaths(body)
-	if len(paths) != 1 {
-		t.Fatalf("Use this place buttons = %v", paths)
-	}
-	body = postLogLookup(h, paths[0], draft).Body.String()
-	assertLogFormValues(t, body, map[string]string{ratingField: "8.5", "restaurant_name": "Bull City Ramen", "google_place_id": "ramen-1", "restaurant_id": "", "want_to_try": saved.ID.String()})
 }
 
 func TestLogLookupMapsLinkFillsRestaurantKeepingTheDraft(t *testing.T) {

@@ -25,10 +25,7 @@ func TestPagesRenderCompleteLayout(t *testing.T) {
 		{"/visits/" + visit.ID.String() + "/edit", "Edit Dine - Dined"},
 		{"/restaurants/" + restaurantID, "Layout Diner - Dined"},
 		{"/restaurants/" + restaurantID + "/edit", "Edit Layout Diner - Dined"},
-		{"/search", "Search - Dined"},
-		{"/nearby", "Nearby - Dined"},
-		{"/want-to-try", "Want to Try - Dined"},
-		{"/want-to-try/new?restaurant_id=" + restaurantID, "Add Layout Diner to Want to Try - Dined"},
+		{"/nearby", "Search - Dined"},
 		{"/where-to-eat", "Where should we eat? - Dined"},
 		{"/trophy-case", "Trophy Case - Dined"},
 		{"/year/2025", "2025 in Review - Dined"},
@@ -39,6 +36,14 @@ func TestPagesRenderCompleteLayout(t *testing.T) {
 				t.Fatalf("status = %d", rec.Code)
 			}
 			body := rec.Body.String()
+			for _, removed := range []string{`"/search`, "/want-to-try", "Want to Try", "want_to_try"} {
+				if strings.Contains(body, removed) {
+					t.Errorf("page still references %q", removed)
+				}
+			}
+			if tc.path == "/nearby" && (!strings.Contains(body, "<h1>Search</h1>") || strings.Count(body, `href="/nearby" aria-current="page">Search</a>`) != 2) {
+				t.Error("expected Search heading and both navigation links")
+			}
 			for _, fragment := range []string{"<title>" + tc.title + "</title>", `action="/logout"`, "</html>"} {
 				if !strings.Contains(body, fragment) {
 					t.Errorf("missing %q", fragment)

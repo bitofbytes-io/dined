@@ -11,6 +11,8 @@ import (
 // VisitFilter narrows a visit list. The zero value matches every visit, and
 // the filters that are set combine with AND.
 type VisitFilter struct {
+	// Query matches restaurant details or a tag on any visit to the restaurant.
+	Query string
 	// Cuisine matches the restaurant category, trimmed and case-insensitive.
 	Cuisine string
 	// EverybodyPicked matches visits that Everybody picked. It takes

@@ -10,17 +10,10 @@ import (
 	"github.com/google/uuid"
 )
 
-// spinnerTestStore is the memory store with El Patio Verde on Want to Try
-// and Old Haunt, a pizza place rated 8.5 two months ago, as a rested favorite.
-// The seeded dines are too recent to count as rested.
 func spinnerTestStore(t *testing.T) *repository.MemoryStore {
 	t.Helper()
 	store := repository.NewMemoryStore()
 	people := storePeople(t, store)
-	patio := findRestaurant(t, store, "Patio")
-	if _, err := store.SaveWantToTry(t.Context(), model.WantToTryInput{RestaurantID: &patio.ID, SuggestedByID: &people[1].ID, Note: "Salsa night"}); err != nil {
-		t.Fatal(err)
-	}
 	createVisit(t, store, model.VisitInput{
 		RestaurantName: "Old Haunt",
 		Address:        "9 Oven Road",
@@ -37,45 +30,30 @@ func TestRouterSpinnerBeforeFirstSpin(t *testing.T) {
 
 	rec := getPublic(router, "/where-to-eat")
 	body := rec.Body.String()
-	if rec.Code != 200 || !strings.Contains(body, "Where should we eat?") || !strings.Contains(body, "2 places in the hat") {
+	if rec.Code != 200 || !strings.Contains(body, "Where should we eat?") || !strings.Contains(body, "4 places we’ve eaten before") || !strings.Contains(body, ">Spin</button>") {
 		t.Fatalf("spinner = %d:\n%s", rec.Code, body)
 	}
-	for _, want := range []string{`<select name="from">`, `<option value="cuisine:Mexican"`, `<option value="cuisine:Pizza"`, `<option value="city:Apex"`, `<option value="city:Durham"`, `>Spin</button>`} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("spinner should offer %s:\n%s", want, body)
+	for _, removed := range []string{"<select", "Pick from", "data-spin-result", "Haven't been in a while"} {
+		if strings.Contains(body, removed) {
+			t.Fatalf("unexpected %q before spin", removed)
 		}
-	}
-	if strings.Contains(body, "data-spin-result") {
-		t.Fatalf("spinner should not pick before a spin:\n%s", body)
-	}
-	if strings.Contains(body, "Haven't been in a while") {
-		t.Fatal("no place is old enough for past favorites")
-	}
-	if strings.Count(body, "<select") != 1 {
-		t.Fatalf("spinner should have one dropdown:\n%s", body)
 	}
 }
 
-func TestRouterSpinnerPicksFromWantToTryAndRestedFavorites(t *testing.T) {
-	router, token := newAuthenticatedTestRouter(t, spinnerTestStore(t))
-
-	// Daniel, Jen and Caleb picked the seeded dines; Aiden never has.
+func TestRouterSpinnerIgnoresOldFilters(t *testing.T) {
+	store := spinnerTestStore(t)
+	createVisit(t, store, model.VisitInput{RestaurantName: "Solo", Ratings: map[uuid.UUID]float64{storePeople(t, store)[0].ID: 1}})
+	router, token := newAuthenticatedTestRouter(t, store)
+	// The pick and its reel together include every restaurant.
 	body := getWithSession(router, token, "/where-to-eat?spin=1&from=city:Apex").Body.String()
-	for _, want := range []string{"data-spin-result", "From Want to Try", "El Patio Verde", "Mexican · Apex", "Jen&#39;s idea · added today", "Salsa night",
-		"It's <b>Aiden's</b> turn to pick", `<option value="city:Apex" selected>`, ">Spin again</button>", `name="last"`} {
+	for _, want := range []string{"data-spin-result", "El Patio Verde", "Old Haunt", "Saffron Counter", "Downtown Diner", "Solo",
+		"It's <b>Aiden's</b> turn to pick", ">Spin again</button>", `name="last"`, "Last here"} {
 		if !strings.Contains(body, want) {
-			t.Fatalf("Apex spin should show %q:\n%s", want, body)
+			t.Fatalf("spin missing %q:\n%s", want, body)
 		}
 	}
-	if strings.Contains(body, "Old Haunt") {
-		t.Fatalf("Apex spin should leave out Durham:\n%s", body)
-	}
-
-	body = getPublic(router, "/where-to-eat?spin=1&from=cuisine:pizza").Body.String()
-	for _, want := range []string{"Old favorite", "Old Haunt", "Pizza · Durham", "Rated 8.5 · last here 2 months ago", `<option value="cuisine:Pizza" selected>`} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("pizza spin should show %q:\n%s", want, body)
-		}
+	if strings.Contains(body, "<select") || strings.Contains(body, `name="from"`) {
+		t.Fatal("spin should not offer filters")
 	}
 }
 
@@ -94,7 +72,7 @@ func TestRouterSpinnerListsPastFavoritesForReadOnlyVisitors(t *testing.T) {
 	router, _ := newAuthenticatedTestRouter(t, store)
 
 	body := getPublic(router, "/where-to-eat").Body.String()
-	for _, want := range []string{"Haven't been in a while", "Long Gone", "Thai · Cary", "8 months ago", "data-past-favorites", `aria-label="Average rating 8.5"`} {
+	for _, want := range []string{"Haven't been in a while", "Long Gone", "Thai · Cary", "Last here", "data-past-favorites", `aria-label="Average rating 8.5"`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("where to eat should list %q:\n%s", want, body)
 		}
@@ -104,18 +82,22 @@ func TestRouterSpinnerListsPastFavoritesForReadOnlyVisitors(t *testing.T) {
 	if strings.Contains(list, "Old Haunt") || strings.Contains(list, "<form") || strings.Contains(list, "<button") {
 		t.Fatalf("past favorites should leave out recent places and edit controls:\n%s", list)
 	}
-
-	body = getPublic(router, "/where-to-eat?from=cuisine:Pizza").Body.String()
-	if !strings.Contains(body, "Long Gone") {
-		t.Fatalf("the spinner filter should not narrow past favorites:\n%s", body)
-	}
 }
 
-func TestRouterSpinnerWithNothingInTheHat(t *testing.T) {
-	router, _ := newAuthenticatedTestRouter(t, repository.NewMemoryStore())
-
-	body := getPublic(router, "/where-to-eat?spin=1").Body.String()
-	if !strings.Contains(body, "Nothing in the hat yet") || strings.Contains(body, "<select") || strings.Contains(body, "data-spin-result") {
+func TestRouterSpinnerWithoutVisits(t *testing.T) {
+	store := repository.NewMemoryStore()
+	visits, err := store.Visits(t.Context(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range visits {
+		if err := store.DeleteVisit(t.Context(), v.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	router, token := newAuthenticatedTestRouter(t, store)
+	body := getWithSession(router, token, "/where-to-eat?spin=1").Body.String()
+	if !strings.Contains(body, "No places to pick from yet") || !strings.Contains(body, `href="/log">Log a Dine`) || strings.Contains(body, "data-spin-result") {
 		t.Fatalf("empty spinner:\n%s", body)
 	}
 }

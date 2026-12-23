@@ -102,6 +102,14 @@ func assertVisitFilters(t *testing.T, store DinerStore) {
 		want   []uuid.UUID
 	}{
 		{"no filters", model.VisitFilter{}, all},
+		{"name substring", model.VisitFilter{Query: " aCo sP "}, []uuid.UUID{lateTaco, taco}},
+		{"address", model.VisitFilter{Query: "bar waY"}, []uuid.UUID{noodles}},
+		{"city", model.VisitFilter{Query: "LEIG"}, []uuid.UUID{lateTaco, taco, everybodyTaco}},
+		{"cuisine", model.VisitFilter{Query: "haI"}, []uuid.UUID{noodles}},
+		{"tag on any visit", model.VisitFilter{Query: "APPROV"}, []uuid.UUID{lateTaco, taco, everybodyTaco}},
+		{"query with picker", model.VisitFilter{Query: "taco", PickerID: &caleb.ID}, []uuid.UUID{taco}},
+		{"literal percent", model.VisitFilter{Query: "%"}, nil},
+		{"literal underscore", model.VisitFilter{Query: "_"}, nil},
 		{"cuisine ignores case and spaces", model.VisitFilter{Cuisine: " MEXICAN"}, []uuid.UUID{lateTaco, taco, everybodyTaco}},
 		{"unknown cuisine", model.VisitFilter{Cuisine: "Ethiopian"}, nil},
 		{"Everybody picked", model.VisitFilter{EverybodyPicked: true}, []uuid.UUID{everybodyTaco}},

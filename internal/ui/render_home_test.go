@@ -22,7 +22,7 @@ func TestRenderHomeActions(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			rendered := renderPage(t, "home", HomeData{LayoutData: LayoutData{Authenticated: tc.authenticated}, Turn: &model.Person{Name: "Aiden"}})
 			requireFragments(t, rendered, tc.want, `href="/where-to-eat?spin=1"`, "Aiden’s turn to pick!", `/static/assets/menu/counter.webp`)
-			if strings.Contains(rendered, tc.other) || strings.Contains(rendered, `action="/search"`) != tc.authenticated {
+			if strings.Contains(rendered, tc.other) || strings.Contains(rendered, `action="/dines"`) != tc.authenticated {
 				t.Fatalf("wrong navigation for %s", tc.name)
 			}
 		})

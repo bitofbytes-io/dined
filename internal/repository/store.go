@@ -50,12 +50,7 @@ type DinerStore interface {
 	ToggleChain(context.Context, uuid.UUID, bool) error
 	Stats(context.Context) (model.Stats, error)
 	YearInReview(ctx context.Context, year int) (model.YearInReview, error)
-	CountWantToTry(context.Context) (int, error)
-	WantToTry(context.Context) ([]model.WantToTryItem, error)
-	WantToTryItem(context.Context, uuid.UUID) (*model.WantToTryItem, error)
-	SaveWantToTry(context.Context, model.WantToTryInput) (*model.WantToTrySave, error)
-	DeleteWantToTry(context.Context, uuid.UUID) error
-	RestedFavorites(ctx context.Context, minAverage float64, lastVisitedBefore time.Time) ([]model.RestedFavorite, error)
+	SpinChoices(context.Context) ([]model.SpinChoice, error)
 	PickCounts(ctx context.Context, since time.Time) ([]model.PickCount, error)
 }
 

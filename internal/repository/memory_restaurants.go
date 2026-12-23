@@ -227,7 +227,6 @@ func (m *MemoryStore) DeleteRestaurantIfUnvisited(_ context.Context, id uuid.UUI
 	for i, restaurant := range m.restaurants {
 		if restaurant.ID == id {
 			m.restaurants = append(m.restaurants[:i], m.restaurants[i+1:]...)
-			m.deleteRestaurantWantToTry(id)
 			return true, nil
 		}
 	}

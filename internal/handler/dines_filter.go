@@ -14,6 +14,7 @@ import (
 // Query parameters of the /dines filters. People, tags, cuisines, and cities
 // are named rather than identified so a filtered link stays readable.
 const (
+	queryParam   = "q"
 	cuisineParam = "cuisine"
 	pickerParam  = "picker"
 	raterParam   = "rater"
@@ -22,9 +23,8 @@ const (
 	yearParam    = "year"
 )
 
-// dinesFilterParams lists the filter parameters in Filter dialog order:
-// Cuisine and Picked by come first because they are the common filters.
-var dinesFilterParams = []string{cuisineParam, pickerParam, raterParam, tagParam, cityParam, yearParam}
+// dinesFilterParams lists the filter parameters for quick search and the Filter dialog.
+var dinesFilterParams = []string{queryParam, cuisineParam, pickerParam, raterParam, tagParam, cityParam, yearParam}
 
 // dinesFilterValues holds the set /dines filter values, trimmed, by parameter.
 type dinesFilterValues map[string]string
@@ -101,7 +101,7 @@ func (h *Handler) dinesFilterChoices(r *http.Request) (dinesFilterChoices, error
 // filter turns the filter values into a VisitFilter. It reports false when the
 // picker, rater, or tag names no one, so that no visit can match.
 func (c dinesFilterChoices) filter(values dinesFilterValues, year int) (model.VisitFilter, bool) {
-	filter := model.VisitFilter{Cuisine: values.get(cuisineParam), City: values.get(cityParam), Year: year}
+	filter := model.VisitFilter{Query: values.get(queryParam), Cuisine: values.get(cuisineParam), City: values.get(cityParam), Year: year}
 	matchable := true
 	if picker := values.get(pickerParam); strings.EqualFold(picker, ui.EverybodyPickerValue) {
 		filter.EverybodyPicked = true
@@ -183,14 +183,18 @@ func (c dinesFilterChoices) view(values dinesFilterValues, matched, total, page,
 		{Name: yearParam, Label: "Year", Options: textOptions(years)},
 	}
 
-	view := &ui.DinesFilter{Fields: fields, Active: values.active(), Page: page, Pages: pages}
+	view := &ui.DinesFilter{Query: values.get(queryParam), Fields: fields, Active: values.active(), Page: page, Pages: pages}
 	var summary []string
+	if view.Query != "" {
+		summary = append(summary, "“"+view.Query+"”")
+	}
 	for i := range view.Fields {
 		field := &view.Fields[i]
 		value := values.get(field.Name)
 		if value == "" {
 			continue
 		}
+		field.Value = value
 		options := field.Options
 		j := matchName(len(options), func(i int) string { return options[i].Value }, value)
 		if j < 0 {

@@ -11,10 +11,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// RestedFavorites mirrors the Postgres store: restaurants whose counted
-// ratings average at least minAverage and whose latest visit was before
-// lastVisitedBefore, by name.
-func (m *MemoryStore) RestedFavorites(_ context.Context, minAverage float64, lastVisitedBefore time.Time) ([]model.RestedFavorite, error) {
+func (m *MemoryStore) SpinChoices(context.Context) ([]model.SpinChoice, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	scores := map[uuid.UUID][]float64{}
@@ -31,22 +28,22 @@ func (m *MemoryStore) RestedFavorites(_ context.Context, minAverage float64, las
 			scores[id] = append(scores[id], rating.Score)
 		}
 	}
-	var favorites []model.RestedFavorite
-	for id, restaurantScores := range scores {
-		averageRating := average(restaurantScores)
-		if averageRating < minAverage || !lastVisits[id].Before(lastVisitedBefore) {
+	var choices []model.SpinChoice
+	for _, restaurant := range m.restaurants {
+		last, visited := lastVisits[restaurant.ID]
+		if !visited || restaurant.IsClosed() {
 			continue
 		}
-		restaurant, ok := m.findRestaurant(&id)
-		if !ok || restaurant.IsClosed() {
-			continue
-		}
-		favorites = append(favorites, model.RestedFavorite{Restaurant: restaurant, AverageRating: averageRating, LastVisitedAt: lastVisits[id]})
+		ratings := scores[restaurant.ID]
+		choices = append(choices, model.SpinChoice{
+			Restaurant: restaurant, LastVisitedAt: last,
+			AverageRating: average(ratings), HasAverage: len(ratings) > 0,
+		})
 	}
-	slices.SortFunc(favorites, func(a, b model.RestedFavorite) int {
+	slices.SortFunc(choices, func(a, b model.SpinChoice) int {
 		return cmp.Or(cmp.Compare(a.Restaurant.Name, b.Restaurant.Name), bytes.Compare(a.Restaurant.ID[:], b.Restaurant.ID[:]))
 	})
-	return favorites, nil
+	return choices, nil
 }
 
 // PickCounts mirrors the Postgres store: each person's picks since a time and

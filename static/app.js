@@ -10,7 +10,6 @@ import "./js/trophy-map.js";
 import "./js/nearby.js";
 import "./js/dines-filter.js";
 import "./js/delete-dialog.js";
-import "./js/want-to-try.js";
 import "./js/spinner.js";
 import "./js/navigation.js";
 import "./js/visit-fields.js";

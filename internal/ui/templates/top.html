@@ -39,7 +39,6 @@
         <nav aria-label="Menu">
           {{template "destinations" .}}
           {{if .Authenticated}}<a href="/where-to-eat">Where to?</a>
-          <a href="/search">Search</a>
           <form method="post" action="/logout"><button class="link-button">LOGOUT</button></form>{{end}}
         </nav>
       </details>
@@ -50,7 +49,6 @@
 
 {{define "destinations"}}
   <a href="/dines" {{if eq .Path "/dines"}}aria-current="page"{{end}}>Dines</a>
-  <a href="/want-to-try" {{if eq .Path "/want-to-try"}}aria-current="page"{{end}}>Want to Try</a>
-  {{if .Authenticated}}<a href="/nearby" {{if eq .Path "/nearby"}}aria-current="page"{{end}}>Nearby</a>{{else}}<a href="/where-to-eat" class="public-spin">Where to?</a>{{end}}
+  {{if .Authenticated}}<a href="/nearby" {{if eq .Path "/nearby"}}aria-current="page"{{end}}>Search</a>{{else}}<a href="/where-to-eat" class="public-spin">Where to?</a>{{end}}
   <a href="/trophy-case" {{if eq .Path "/trophy-case"}}aria-current="page"{{end}}>Trophy Case</a>
 {{end}}

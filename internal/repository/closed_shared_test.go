@@ -70,9 +70,9 @@ func seedClosedAt(t *testing.T, store DinerStore, id uuid.UUID, closedAt time.Ti
 	}
 }
 
-func restedFavoriteNames(t *testing.T, store DinerStore) []string {
+func spinChoiceNames(t *testing.T, store DinerStore) []string {
 	t.Helper()
-	favorites, err := store.RestedFavorites(context.Background(), 7, spinTestNow.AddDate(0, 0, -30))
+	favorites, err := store.SpinChoices(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,61 +95,27 @@ func assertSameNames(t *testing.T, what string, got []string, want ...string) {
 	}
 }
 
-func assertClosedRestaurantsLeaveSpinnerAndWantToTry(t *testing.T, store DinerStore) {
+func assertClosedRestaurantsLeaveSpinner(t *testing.T, store DinerStore) {
 	t.Helper()
-	ctx := context.Background()
 	daniel, jen, _, _ := storePeople(t, store)
 	ratings := map[uuid.UUID]float64{daniel.ID: 9, jen.ID: 9}
 	createSpinTestVisit(t, store, "Closed Favorite", 60, &daniel, ratings)
 	createSpinTestVisit(t, store, "Open Favorite", 60, &jen, ratings)
-	closedWant := saveWantToTry(t, store, model.WantToTryInput{RestaurantName: "Closed Want", Address: "1 Closed Way"})
-	saveWantToTry(t, store, model.WantToTryInput{RestaurantName: "Open Want", Address: "2 Open Way"})
 
-	assertSameNames(t, "favorites before closing", restedFavoriteNames(t, store), "Closed Favorite", "Open Favorite")
-	assertSameNames(t, "want to try before closing", wantToTryNames(t, store), "Open Want", "Closed Want")
-
-	for _, name := range []string{"Closed Favorite", "Closed Want"} {
-		found, err := store.Restaurants(ctx, name)
-		if err != nil || len(found) != 1 {
-			t.Fatalf("restaurants %q = %#v, err = %v", name, found, err)
-		}
-		// The save and the assertion can straddle Eastern midnight, so accept
-		// the date from either side of the save.
-		before := closingDate(time.Now())
-		closed := setRestaurantClosed(t, store, found[0].ID, true)
-		after := closingDate(time.Now())
-		if !closed.IsClosed() || (!closed.ClosedAt.Equal(before) && !closed.ClosedAt.Equal(after)) {
-			t.Fatalf("%s closed at %v, want %v or %v", name, closed.ClosedAt, before, after)
-		}
+	assertSameNames(t, "before closing", spinChoiceNames(t, store), "Closed Favorite", "Open Favorite")
+	id := mustRestaurantID(t, store, "Closed Favorite")
+	// The save and the assertion can straddle Eastern midnight.
+	before := closingDate(time.Now())
+	closed := setRestaurantClosed(t, store, id, true)
+	after := closingDate(time.Now())
+	if !closed.IsClosed() || (!closed.ClosedAt.Equal(before) && !closed.ClosedAt.Equal(after)) {
+		t.Fatalf("closed at %v, want %v or %v", closed.ClosedAt, before, after)
 	}
-
-	assertSameNames(t, "favorites after closing", restedFavoriteNames(t, store), "Open Favorite")
-	assertSameNames(t, "want to try after closing", wantToTryNames(t, store), "Open Want")
-	// The item is still there to open by ID, only the list leaves it out.
-	if item, err := store.WantToTryItem(ctx, closedWant); err != nil || item == nil || !item.Restaurant.IsClosed() {
-		t.Fatalf("closed want to try item = %#v, err = %v", item, err)
+	assertSameNames(t, "after closing", spinChoiceNames(t, store), "Open Favorite")
+	if reopened := setRestaurantClosed(t, store, id, false); reopened.IsClosed() {
+		t.Fatalf("still closed at %v after reopening", reopened.ClosedAt)
 	}
-
-	// Saving a closed restaurant does not bring it back on the list.
-	closedID := mustRestaurantID(t, store, "Closed Want")
-	saved, err := store.SaveWantToTry(ctx, model.WantToTryInput{RestaurantID: &closedID})
-	if err != nil || saved.ID != closedWant || !saved.Closed {
-		t.Fatalf("closed save = %v, err = %v", saved, err)
-	}
-	if count, err := store.CountWantToTry(ctx); err != nil || count != 1 {
-		t.Fatalf("open count: %d, err = %v", count, err)
-	}
-	assertSameNames(t, "want to try after saving a closed restaurant", wantToTryNames(t, store), "Open Want")
-
-	// Reopening puts both back.
-	for _, name := range []string{"Closed Favorite", "Closed Want"} {
-		reopened := setRestaurantClosed(t, store, mustRestaurantID(t, store, name), false)
-		if reopened.IsClosed() {
-			t.Fatalf("%s still closed at %v after reopening", name, reopened.ClosedAt)
-		}
-	}
-	assertSameNames(t, "favorites after reopening", restedFavoriteNames(t, store), "Closed Favorite", "Open Favorite")
-	assertSameNames(t, "want to try after reopening", wantToTryNames(t, store), "Open Want", "Closed Want")
+	assertSameNames(t, "after reopening", spinChoiceNames(t, store), "Closed Favorite", "Open Favorite")
 }
 
 func mustRestaurantID(t *testing.T, store DinerStore, name string) uuid.UUID {

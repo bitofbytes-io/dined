@@ -7,13 +7,12 @@
       {{with .Turn}}<p class="turn">{{.Name}}’s turn to pick!</p>{{end}}
       <h1 id="tonight">Where should<br>we eat?</h1>
       <a class="pick-button" href="/where-to-eat?spin=1"><img src="/static/assets/menu/dice.webp" alt="">Pick for us</a>
-      <a class="{{if .WantToTryCount}}want-teaser{{else}}list-link{{end}}" href="/want-to-try">{{if .WantToTryCount}}{{.WantToTryCount}} {{if eq .WantToTryCount 1}}place{{else}}places{{end}} on our Want to Try list{{else}}See our list{{end}} →</a>
     </div>
   </section>
   <section class="recent">
     <div class="section-head">
       <h2>Recent dines</h2>
-      {{if .Authenticated}}{{template "quick-search" .}}{{end}}
+      {{if .Authenticated}}{{template "quick-search"}}{{end}}
     </div>
     <div class="recent-list">
       {{range .Visits}}
@@ -38,9 +37,10 @@
 {{end}}
 
 {{define "quick-search"}}
-<form class="quick-search" role="search" action="/search" method="get">
+<form class="quick-search" role="search" action="/dines" method="get">
+  {{with .}}{{range .Fields}}{{if .Value}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}{{end}}{{end}}
   <button aria-label="Search">{{template "magnifier"}}</button>
-  <input name="q" type="search" aria-label="Search restaurants" placeholder="Search restaurants">
+  <input name="q" type="search" value="{{with .}}{{.Query}}{{end}}" aria-label="Search restaurants" placeholder="Search restaurants">
 </form>
 {{end}}
 

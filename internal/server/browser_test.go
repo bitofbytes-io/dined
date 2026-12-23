@@ -14,49 +14,6 @@ import (
 	"github.com/chromedp/chromedp/kb"
 )
 
-func TestSearchRemoveCancelDoesNotDeleteRestaurant(t *testing.T) {
-	store := repository.NewMemoryStore()
-	visit := createVisit(t, store, model.VisitInput{RestaurantName: "Amigos"})
-	restaurantID := visit.Restaurant.ID
-	if err := store.DeleteVisit(t.Context(), visit.ID); err != nil {
-		t.Fatal(err)
-	}
-
-	router, token := newAuthenticatedTestRouter(t, store)
-	var deletePosts atomic.Int64
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost && r.URL.Path == "/restaurants/"+restaurantID.String()+"/delete" {
-			deletePosts.Add(1)
-		}
-		router.ServeHTTP(w, r)
-	}))
-	t.Cleanup(server.Close)
-	// app.js handles the delete dialog.
-	browserCtx := newBrowser(t, 20*time.Second)
-
-	err := chromedp.Do(browserCtx,
-		openSignedIn(server.URL, token, "/search?q=Amigos"),
-		chromedp.WaitVisible(css(`.history-remove-button`)),
-		chromedp.Click(css(`.history-remove-button`)),
-		chromedp.WaitVisible(css(`#delete-dine-modal[open]`)),
-		chromedp.Click(css(`#delete-dine-cancel-button`)),
-		chromedp.Poll[chromedp.Void](`!document.getElementById("delete-dine-modal").open`),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := deletePosts.Load(); got != 0 {
-		t.Fatalf("cancel posted to delete endpoint %d time(s), want 0", got)
-	}
-	remaining, err := store.Restaurants(t.Context(), "Amigos")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(remaining) != 1 {
-		t.Fatalf("cancel deleted search restaurant, remaining restaurants = %#v", remaining)
-	}
-}
-
 func TestDinesFilterDialogAppliesChosenFilters(t *testing.T) {
 	router, _ := newAuthenticatedTestRouter(t, repository.NewMemoryStore())
 	server := httptest.NewServer(router)
@@ -268,6 +225,46 @@ func TestDeleteWaitsForConfirmationHandler(t *testing.T) {
 		chromedp.WaitVisible(css("#delete-dine-modal[open]")),
 		chromedp.Click(css("#delete-dine-cancel-button")),
 	); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestQuickSearchFromHomeAndDines(t *testing.T) {
+	router, token := newAuthenticatedTestRouter(t, repository.NewMemoryStore())
+	server := httptest.NewServer(router)
+	t.Cleanup(server.Close)
+	browser := newBrowser(t, 25*time.Second)
+	const input = `.quick-search input[name="q"]`
+	searchPatio := chromedp.Steps(
+		chromedp.WaitVisible(css(input)),
+		chromedp.SetValue(css(input), "pATio"),
+		chromedp.Click(css(".quick-search button")),
+		chromedp.WaitVisible(css(`.visit-card:only-child`)),
+		chromedp.Poll[chromedp.Void](`location.pathname === "/dines" && location.search === "?q=pATio" &&
+			document.querySelector(".visit-card h3").textContent.includes("El Patio Verde") &&
+			document.querySelector('.quick-search input[name="q"]').value === "pATio"`),
+	)
+	err := chromedp.Do(browser,
+		openSignedIn(server.URL, token, "/"),
+		searchPatio,
+
+		// Changing the dialog keeps the search and changing the search keeps the picker.
+		chromedp.Click(css("[data-dines-filter-open]")),
+		chromedp.WaitVisible(css("#dines-filter-dialog[open]")),
+		chromedp.SetValue(css(`select[name="picker"]`), "Jen"),
+		chromedp.Click(css(".dines-filter-actions button")),
+		chromedp.WaitVisible(css(`.quick-search:has(input[name="picker"][value="Jen"]) input[name="q"][value="pATio"]`)),
+		chromedp.SetValue(css(input), "Hank"),
+		chromedp.Click(css(".quick-search button")),
+		chromedp.WaitVisible(css(".dines-no-match")),
+		chromedp.Poll[chromedp.Void](`location.search.includes("picker=Jen") &&
+			document.querySelector('.quick-search input[name="q"]').value === "Hank"`),
+		chromedp.Click(css(".dines-filter-status a")),
+		chromedp.WaitVisible(css(".visit-card:nth-child(3)")),
+		chromedp.Poll[chromedp.Void](`location.search === "" && document.querySelector('.quick-search input[name="q"]').value === ""`),
+		searchPatio,
+	)
+	if err != nil {
 		t.Fatal(err)
 	}
 }
