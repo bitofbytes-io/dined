@@ -2,11 +2,11 @@
 {{template "top" .}}
 <main class="home">
   <section class="special" aria-labelledby="tonight">
-    <img class="host" src="/static/assets/menu/counter.webp" alt="" fetchpriority="high">
+    <img class="host" src="/static/assets/menu/counter.webp" width="658" height="470" alt="" fetchpriority="high">
     <div class="special-copy">
       {{with .Turn}}<p class="turn">{{.Name}}’s turn to pick!</p>{{end}}
       <h1 id="tonight">Where should<br>we eat?</h1>
-      <a class="pick-button" href="/where-to-eat?spin=1"><img src="/static/assets/menu/dice.webp" alt="">Pick for us</a>
+      <a class="pick-button" href="/where-to-eat?spin=1"><img src="/static/assets/menu/dice.webp" width="319" height="260" alt="">Pick for us</a>
     </div>
   </section>
   <section class="recent">

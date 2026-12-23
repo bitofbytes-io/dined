@@ -8,7 +8,7 @@
         {{if .Authenticated}}{{template "quick-search" .DinesFilter}}{{end}}
         {{with .DinesFilter}}<button type="button" class="dines-filter-button{{if .Active}} is-active{{end}}" data-dines-filter-open aria-controls="dines-filter-dialog" aria-haspopup="dialog">Filter{{if .Active}} · {{.Active}}{{end}}</button>{{end}}
       </div>
-      <img class="mascot" src="/static/assets/menu/soda.webp" alt="">
+      <img class="mascot" src="/static/assets/menu/soda.webp" width="474" height="463" alt="">
     </div>
     {{with .DinesFilter}}
     <p class="dines-filter-status">{{if .Active}}<span class="dines-filter-summary">{{.Summary}}</span>{{end}}<span>{{.Count}}{{if gt .Pages 1}} · Page {{.Page}} of {{.Pages}}{{end}}{{if .Active}} · <a href="/dines">Clear</a>{{end}}</span></p>
