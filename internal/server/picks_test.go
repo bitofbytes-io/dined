@@ -158,22 +158,33 @@ func TestRouterEditVisitChangesPicker(t *testing.T) {
 	}
 	visit := visits[0]
 
-	editPage := func() string {
+	checkPicker := func(value, name string) {
 		t.Helper()
-		return getWithSession(router, token, "/visits/"+visit.ID.String()+"/edit").Body.String()
+		action := "/visits/" + visit.ID.String()
+		page := getWithSession(router, token, action+"/edit").Body.String()
+		form := testutil.Form(t, page, action)
+		testutil.CheckFields(t, form, map[string]string{"picker_id": value})
+		for n := range form.Descendants() {
+			if n.Data == "summary" && testutil.Attr(n.Parent, "class") == "picker-menu" {
+				if got := testutil.Text(n); got != name {
+					t.Errorf("picker summary = %q, want %q", got, name)
+				}
+				return
+			}
+		}
+		t.Fatal("missing picker summary")
 	}
-	if page := editPage(); !strings.Contains(page, `name="picker_id" value="`+visit.Picker.ID.String()+`" checked>`) {
-		t.Fatalf("edit page should check the stored picker:\n%s", page)
-	}
+	checkPicker(visit.Picker.ID.String(), visit.Picker.Name)
 
-	for _, picker := range []string{"everybody", people[3].ID.String()} {
-		form := pickForm(people, "", picker)
+	for _, picker := range []struct{ value, name string }{
+		{"everybody", "Everybody"},
+		{people[3].ID.String(), people[3].Name},
+	} {
+		form := pickForm(people, "", picker.value)
 		form.Set("restaurant_id", visit.Restaurant.ID.String())
 		if rec := postForm(router, token, "/visits/"+visit.ID.String(), form); rec.Code != http.StatusSeeOther {
-			t.Fatalf("edit picker=%s: status %d:\n%s", picker, rec.Code, rec.Body.String())
+			t.Fatalf("edit picker=%s: status %d:\n%s", picker.value, rec.Code, rec.Body.String())
 		}
-		if page := editPage(); !strings.Contains(page, `name="picker_id" value="`+picker+`" checked>`) {
-			t.Fatalf("edit page should check picker %s after saving:\n%s", picker, page)
-		}
+		checkPicker(picker.value, picker.name)
 	}
 }

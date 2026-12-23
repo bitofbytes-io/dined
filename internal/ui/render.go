@@ -81,6 +81,15 @@ func (PickerField) Everybody() string {
 	return EverybodyPickerValue
 }
 
+func (f PickerField) SelectedPerson() *model.Person {
+	for i := range f.People {
+		if f.People[i].ID.String() == f.Selected {
+			return &f.People[i]
+		}
+	}
+	return nil
+}
+
 type TrophyMapLabel struct {
 	Name string
 	Left string

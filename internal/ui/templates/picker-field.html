@@ -2,9 +2,31 @@
 <fieldset class="picker-field">
   <legend>Picked by</legend>
   <details class="picker-menu">
-    <summary><span>Choose who picked</span></summary>
-    <label class="picker-chip picker-chip-everybody"><input type="radio" name="picker_id" value="{{.Everybody}}" {{if eq .Selected .Everybody}}checked{{end}}><span class="chip-body"><span class="avatar-group" aria-hidden="true">{{range .People}}{{if avatar .Name}}<img src="{{avatar .Name}}" alt="">{{else}}<span class="avatar-group-dot">{{slice .Name 0 1}}</span>{{end}}{{end}}</span><span class="chip-name">Everybody</span></span></label>
-    {{range .People}}<label class="picker-chip"><input type="radio" name="picker_id" value="{{.ID}}" {{if eq $.Selected .ID.String}}checked{{end}}><span class="chip-body">{{if avatar .Name}}<img class="avatar-face" src="{{avatar .Name}}" alt="">{{else}}<span class="avatar-dot">{{slice .Name 0 1}}</span>{{end}}<span class="chip-name">{{.Name}}</span></span></label>{{end}}
+    <summary>
+      {{if eq .Selected .Everybody}}
+        {{template "everybody-chip" .People}}
+      {{else}}
+        {{with .SelectedPerson}}{{template "person-chip" .}}{{else}}<span>Choose who picked</span>{{end}}
+      {{end}}
+    </summary>
+    <label class="picker-chip picker-chip-everybody">
+      <input type="radio" name="picker_id" value="{{.Everybody}}" {{if eq .Selected .Everybody}}checked{{end}}>
+      {{template "everybody-chip" .People}}
+    </label>
+    {{range .People}}
+    <label class="picker-chip">
+      <input type="radio" name="picker_id" value="{{.ID}}" {{if eq $.Selected .ID.String}}checked{{end}}>
+      {{template "person-chip" .}}
+    </label>
+    {{end}}
   </details>
 </fieldset>
 {{end}}
+
+{{define "everybody-chip" -}}
+<span class="chip-body"><span class="avatar-group" aria-hidden="true">{{range .}}{{if avatar .Name}}<img src="{{avatar .Name}}" alt="">{{else}}<span class="avatar-group-dot">{{slice .Name 0 1}}</span>{{end}}{{end}}</span><span class="chip-name">Everybody</span></span>
+{{- end}}
+
+{{define "person-chip" -}}
+<span class="chip-body">{{if avatar .Name}}<img class="avatar-face" src="{{avatar .Name}}" alt="">{{else}}<span class="avatar-dot">{{slice .Name 0 1}}</span>{{end}}<span class="chip-name">{{.Name}}</span></span>
+{{- end}}
