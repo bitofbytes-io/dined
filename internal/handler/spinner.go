@@ -4,7 +4,6 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/bitofbytes-io/dined/internal/model"
@@ -13,11 +12,6 @@ import (
 )
 
 const (
-	// spinMinAverage is the lowest average, over visits at least two people
-	// rated, that puts a place we have dined at in the spinner.
-	spinMinAverage = 7.0
-	// spinRestDays is how long after a dine a favorite stays out of the spinner.
-	spinRestDays = 30
 	// spinTurnDays is how far back whose turn it is counts picks.
 	spinTurnDays = 90
 	// pastFavoriteMonths is how long since the latest dine puts a favorite on
@@ -26,38 +20,31 @@ const (
 	// spinReelSize caps the other names the result card flashes through.
 	spinReelSize = 8
 
-	cuisineSpinFilter = "cuisine:"
-	citySpinFilter    = "city:"
+	pastFavoriteMinAverage = 7.0
 )
 
-// Spinner is "Where should we eat?": a random pick from the Want to Try list
-// and well-rated places we have not been to lately, optionally narrowed to one
-// cuisine or city, with whose turn it would be to pick instead.
+// Spinner picks from all previously visited restaurants that are still open.
 func (h *Handler) Spinner(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	now := time.Now()
-	items, err := h.store.WantToTry(ctx)
+	choices, err := h.store.SpinChoices(ctx)
 	if err != nil {
-		h.error(w, "spinner want to try", err)
+		h.error(w, "spinner choices", err)
 		return
 	}
-	favorites, err := h.store.RestedFavorites(ctx, spinMinAverage, now.AddDate(0, 0, -spinRestDays))
-	if err != nil {
-		h.error(w, "spinner favorites", err)
-		return
+	spin := ui.Spin{
+		Total:                  len(choices),
+		TurnDays:               spinTurnDays,
+		PastFavorites:          model.PastFavorites(choices, pastFavoriteMinAverage, now.AddDate(0, -pastFavoriteMonths, 0)),
+		PastFavoriteMonths:     pastFavoriteMonths,
+		PastFavoriteMinAverage: pastFavoriteMinAverage,
 	}
-	past := model.PastFavorites(favorites, now.AddDate(0, -pastFavoriteMonths, 0))
-	choices := spinChoices(items, favorites)
 	query := r.URL.Query()
-	spin, matching := spinPage(choices, query.Get("from"))
-	spin.PastFavorites = past
-	spin.PastFavoriteMonths = pastFavoriteMonths
-	spin.PastFavoriteMinAverage = spinMinAverage
-	if query.Get("spin") != "" && len(matching) > 0 {
+	if query.Get("spin") != "" && len(choices) > 0 {
 		last, _ := uuid.Parse(query.Get("last"))
-		pick := pickSpinChoice(matching, last, rand.IntN)
+		pick := pickSpinChoice(choices, last, rand.IntN)
 		spin.Pick = &pick
-		spin.Reel = spinReel(matching, pick)
+		spin.Reel = spinReel(choices, pick)
 		counts, err := h.store.PickCounts(ctx, now.AddDate(0, 0, -spinTurnDays))
 		if err != nil {
 			// The pick still stands without whose turn it is.
@@ -68,106 +55,26 @@ func (h *Handler) Spinner(w http.ResponseWriter, r *http.Request) {
 	h.render(w, "spinner", ui.SpinnerData{LayoutData: h.layout(r, "Where should we eat?"), Spin: &spin})
 }
 
-// spinChoices merges the open Want to Try items and the rested favorites into
-// one choice per restaurant: the list's items first, newest first, then the
-// favorites by name.
-func spinChoices(items []model.WantToTryItem, favorites []model.RestedFavorite) []ui.SpinChoice {
-	choices := make([]ui.SpinChoice, 0, len(items)+len(favorites))
-	byRestaurant := make(map[uuid.UUID]int, len(items)+len(favorites))
-	for i := range items {
-		byRestaurant[items[i].Restaurant.ID] = len(choices)
-		choices = append(choices, ui.SpinChoice{Restaurant: items[i].Restaurant, WantToTry: &items[i]})
-	}
-	for i := range favorites {
-		if index, ok := byRestaurant[favorites[i].Restaurant.ID]; ok {
-			choices[index].Favorite = &favorites[i]
-			continue
-		}
-		byRestaurant[favorites[i].Restaurant.ID] = len(choices)
-		choices = append(choices, ui.SpinChoice{Restaurant: favorites[i].Restaurant, Favorite: &favorites[i]})
-	}
-	return choices
-}
-
-// spinPage builds the page's filter dropdown from the choices and returns the
-// choices the filter leaves. A filter that names no choice's cuisine or city,
-// say one saved from an older list, means Anywhere.
-func spinPage(choices []ui.SpinChoice, filter string) (ui.Spin, []ui.SpinChoice) {
-	cuisines, cities := model.FilterValues{}, model.FilterValues{}
-	for _, choice := range choices {
-		cuisines.Add(choice.Restaurant.Category)
-		cities.Add(choice.Restaurant.City)
-	}
-	spin := ui.Spin{
-		Total:      len(choices),
-		Cuisines:   spinOptions(cuisines, cuisineSpinFilter),
-		Cities:     spinOptions(cities, citySpinFilter),
-		MinAverage: spinMinAverage,
-		RestDays:   spinRestDays,
-		TurnDays:   spinTurnDays,
-	}
-	filter = strings.TrimSpace(filter)
-	for _, options := range [][]ui.SpinOption{spin.Cuisines, spin.Cities} {
-		for i := range options {
-			if strings.EqualFold(options[i].Value, filter) {
-				options[i].Selected = true
-				return spin, filterSpinChoices(choices, options[i].Value)
-			}
-		}
-	}
-	return spin, choices
-}
-
-func spinOptions(values model.FilterValues, prefix string) []ui.SpinOption {
-	options := make([]ui.SpinOption, 0, len(values))
-	for _, value := range values.Sorted() {
-		options = append(options, ui.SpinOption{Value: prefix + value, Label: value})
-	}
-	return options
-}
-
-// filterSpinChoices keeps the choices in one cuisine or city, as a filter
-// value such as "cuisine:Mexican" or "city:Apex" names it.
-func filterSpinChoices(choices []ui.SpinChoice, filter string) []ui.SpinChoice {
-	field := func(restaurant model.Restaurant) *string { return restaurant.Category }
-	value, ok := strings.CutPrefix(filter, cuisineSpinFilter)
-	if !ok {
-		value, ok = strings.CutPrefix(filter, citySpinFilter)
-		field = func(restaurant model.Restaurant) *string { return restaurant.City }
-	}
-	if !ok {
-		return choices
-	}
-	var matching []ui.SpinChoice
-	for _, choice := range choices {
-		if strings.EqualFold(strings.TrimSpace(model.ValueOrEmpty(field(choice.Restaurant))), value) {
-			matching = append(matching, choice)
-		}
-	}
-	return matching
-}
-
 // pickSpinChoice picks one choice with intn, skipping the restaurant the last
 // spin landed on when there is anything else to land on.
-func pickSpinChoice(choices []ui.SpinChoice, last uuid.UUID, intn func(int) int) ui.SpinChoice {
-	candidates := choices
+func pickSpinChoice(choices []model.SpinChoice, last uuid.UUID, intn func(int) int) model.SpinChoice {
 	if len(choices) > 1 {
-		candidates = make([]ui.SpinChoice, 0, len(choices))
-		for _, choice := range choices {
-			if choice.Restaurant.ID != last {
-				candidates = append(candidates, choice)
+		for i := range choices {
+			if choices[i].Restaurant.ID == last {
+				index := intn(len(choices) - 1)
+				if index >= i {
+					index++
+				}
+				return choices[index]
 			}
 		}
-		if len(candidates) == 0 {
-			candidates = choices
-		}
 	}
-	return candidates[intn(len(candidates))]
+	return choices[intn(len(choices))]
 }
 
 // spinReel lists, in random order, up to spinReelSize names of the other
 // choices for the result card to flash through.
-func spinReel(choices []ui.SpinChoice, pick ui.SpinChoice) []string {
+func spinReel(choices []model.SpinChoice, pick model.SpinChoice) []string {
 	var names []string
 	for _, choice := range choices {
 		if choice.Restaurant.ID != pick.Restaurant.ID {

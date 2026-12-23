@@ -22,7 +22,7 @@ import (
 var templates embed.FS
 
 // pageTemplates is parsed once; html/template is safe for concurrent use.
-var pageTemplates = template.Must(template.New("dined").Funcs(funcs()).Funcs(wantToTryFuncs()).ParseFS(templates, "templates/*.html"))
+var pageTemplates = template.Must(template.New("dined").Funcs(funcs()).ParseFS(templates, "templates/*.html"))
 
 // assetVersions maps each /static/ URL to its cache-busted form. It is set
 // once at startup by LoadAssetVersions.
@@ -35,7 +35,6 @@ type RestaurantResult struct {
 	AverageRating float64
 	// HasAverage is false when no visit has enough ratings to count in AverageRating.
 	HasAverage bool
-	Tags       []model.Tag
 }
 
 // DinesFilter is the /dines count line, Filter dialog, and pager.
@@ -186,6 +185,7 @@ func funcs() template.FuncMap {
 			return fmt.Sprintf("%.0f mi", miles)
 		},
 		"restaurantArt": restaurantArt,
+		"placeLine":     placeLine,
 		"dishArt":       dishArt,
 		"avatar":        avatar,
 		"pickerName":    pickerName,

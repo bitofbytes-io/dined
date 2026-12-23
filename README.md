@@ -1,6 +1,6 @@
 # Dined
 
-Dined is a self-hosted restaurant memory ledger for recording visits, who chose a restaurant, who attended, ratings, photos, map-based history, a shared Want to Try list of places to go next, and a "Where should we eat?" spinner that picks from that list and old favorites and says whose turn it is to pick, with a "Haven't been in a while" list of well-rated places nobody has revisited in over six months. It is a server-rendered Go application with Google sign-in.
+Dined is a self-hosted restaurant memory ledger for recording visits, who chose a restaurant, who attended, ratings, photos, map-based history, and a "Where should we eat?" spinner that picks randomly from restaurants the family has visited and says whose turn it is to pick. It is a server-rendered Go application with Google sign-in.
 
 ## Requirements
 
@@ -64,17 +64,11 @@ The database URL, Places key, OAuth client ID, and OAuth secret support correspo
 
 ## Permanently closed restaurants
 
-Tick **Permanently closed** on `/restaurants/{id}/edit` to stamp the restaurant with a closing date (`restaurants.closed_at`, added by migration 009). A closed restaurant leaves the "Where should we eat?" spinner, the Want to Try list, and Nearby results. It keeps its visits, which still count in history, stats, and trophies, under a "Closed" badge. Unticking the box reopens it.
+Tick **Permanently closed** on `/restaurants/{id}/edit` to stamp the restaurant with a closing date (`restaurants.closed_at`, added by migration 009). A closed restaurant leaves the "Where should we eat?" spinner and Search results. It keeps its visits, which still count in history, stats, and trophies, under a "Closed" badge. Unticking the box reopens it.
 
 Dined never closes a restaurant on its own. When **Refresh Google Info** finds that Google Places reports `CLOSED_PERMANENTLY`, the edit page only suggests ticking the box. This needs no new configuration; without `GOOGLE_PLACES_API_KEY` the manual toggle still works and no suggestion appears.
 
 Google place search on **Log** ("Find on Google", by name and area or a pasted Maps link; the dine in progress, including ratings, notes and photos, is kept through a lookup) and **Link to Google place** on the edit page of a restaurant with no place also need no new configuration: without `GOOGLE_PLACES_API_KEY` they show a short "not configured" notice. Linking replaces the restaurant's name, address, city, coordinates, phone, website, rating, price and category with Google's non-empty values.
-
-## Adding to Want to Try from a Google Maps link
-
-The Want to Try page has an **Add from a Google Maps link** box. Paste a `maps.app.goo.gl/...` share link or a `google.com/maps/place/...` URL and Dined fills the save form with the place's name, address, and Google place ID for you to confirm. Short links are followed by the server one redirect at a time, only to `maps.app.goo.gl`, `goo.gl/maps`, `google.com/maps`, and `maps.google.com` over HTTPS, with a timeout and a redirect cap, so a link cannot send the server to any other host. A link must carry a Google place ID, or a place name with usable pin coordinates; a name without a pin, or a URL with only a map viewport center, is rejected, as is a name whose only match is not on the pin. Links on other hosts, links that loop, and links that do not lead to a place show an error and nothing is saved.
-
-The place is looked up with the existing `GOOGLE_PLACES_API_KEY`; no other setting is needed. Without the key the box reports that Places is not configured.
 
 ## Database and migrations
 

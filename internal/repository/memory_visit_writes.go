@@ -44,7 +44,6 @@ func (m *MemoryStore) CreateVisit(ctx context.Context, input model.VisitInput) (
 	visit.Photos = photosFromPrepared(visit.ID, photos, 0)
 	visit.Tags = m.withNewTag(tags, input.NewTag)
 	m.visits = append(m.visits, visit)
-	m.markWantToTryDone(restaurant.ID)
 	return &visit.ID, nil
 }
 
@@ -87,10 +86,6 @@ func (m *MemoryStore) UpdateVisit(ctx context.Context, id uuid.UUID, input model
 		return err
 	}
 
-	// Like Postgres, only a dine moved to another restaurant clears that one's item.
-	if m.visits[visitIndex].Restaurant.ID != restaurant.ID {
-		m.markWantToTryDone(restaurant.ID)
-	}
 	m.visits[visitIndex].Restaurant = restaurant
 	m.visits[visitIndex].VisitedAt = input.VisitedAt
 	m.visits[visitIndex].Picker = picker
@@ -101,15 +96,6 @@ func (m *MemoryStore) UpdateVisit(ctx context.Context, id uuid.UUID, input model
 	m.visits[visitIndex].Photos = photos
 	m.visits[visitIndex].UpdatedAt = time.Now()
 	return nil
-}
-
-func (m *MemoryStore) personByID(id uuid.UUID) model.Person {
-	for _, person := range m.people {
-		if person.ID == id {
-			return person
-		}
-	}
-	return model.Person{}
 }
 
 // pickerFromInput returns the picker a visit input names: nil for Everybody,

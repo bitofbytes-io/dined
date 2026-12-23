@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"sort"
 	"strings"
 	"time"
 
@@ -49,9 +48,6 @@ func (h *Handler) Restaurant(w http.ResponseWriter, r *http.Request) {
 		Visits:         visits,
 		ReadOnlyVisits: true,
 	}
-	if data.Authenticated && !restaurant.IsClosed() {
-		data.WantToTrySheet = h.wantToTrySheet(r)
-	}
 	h.render(w, "restaurant", data)
 }
 
@@ -90,11 +86,11 @@ func (h *Handler) DeleteRestaurant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !deleted {
-		http.Error(w, "Restaurant has visits and cannot be removed from saved spots", http.StatusConflict)
+		http.Error(w, "Restaurant has visits and cannot be deleted", http.StatusConflict)
 		return
 	}
 	slog.Info("restaurant deleted", "restaurant_id", id)
-	http.Redirect(w, r, searchRedirect(r.FormValue("q"), r.FormValue("near")), http.StatusSeeOther) //nolint:gosec // G710: redirect target is a server-relative path with a fixed prefix
+	http.Redirect(w, r, "/dines", http.StatusSeeOther)
 }
 
 func (h *Handler) UpdateRestaurant(w http.ResponseWriter, r *http.Request) {
@@ -418,7 +414,6 @@ func (h *Handler) searchResults(r *http.Request, restaurants []model.Restaurant)
 
 func restaurantResult(restaurant model.Restaurant, visits []model.Visit) ui.RestaurantResult {
 	result := ui.RestaurantResult{Restaurant: restaurant}
-	tagNames := map[string]model.Tag{}
 	var ratingSum float64
 	var ratingCount int
 	for _, visit := range visits {
@@ -433,17 +428,10 @@ func restaurantResult(restaurant model.Restaurant, visits []model.Visit) ui.Rest
 				ratingCount++
 			}
 		}
-		for _, tag := range visit.Tags {
-			tagNames[strings.ToLower(tag.Name)] = tag
-		}
 	}
 	if ratingCount > 0 {
 		result.AverageRating = ratingSum / float64(ratingCount)
 		result.HasAverage = true
 	}
-	for _, tag := range tagNames {
-		result.Tags = append(result.Tags, tag)
-	}
-	sort.Slice(result.Tags, func(i, j int) bool { return result.Tags[i].Name < result.Tags[j].Name })
 	return result
 }

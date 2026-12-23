@@ -31,7 +31,7 @@ type Restaurant struct {
 	IsChain          bool
 	// ClosedAt is the date the restaurant was marked permanently closed, or
 	// nil while it is open. Closed restaurants keep their visits but leave the
-	// spinner, Want to Try and Nearby.
+	// spinner and Nearby.
 	ClosedAt  *time.Time
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -199,45 +199,13 @@ type RestaurantInput struct {
 	ExpectedUpdatedAt *time.Time
 }
 
-type WantToTrySave struct {
-	ID     uuid.UUID
-	Closed bool
-}
-
-// WantToTryItem is a restaurant on the family's Want to Try list.
-type WantToTryItem struct {
-	ID         uuid.UUID
-	Restaurant Restaurant
-	// SuggestedBy is the person whose idea it was, or nil when it was Everybody's.
-	SuggestedBy *Person
-	Note        *string
-	CreatedAt   time.Time
-	// DoneAt is when a dine logged at the restaurant took it off the list.
-	DoneAt *time.Time
-}
-
-// WantToTryInput saves a restaurant to the Want to Try list. Like a visit, it
-// names a chosen restaurant (RestaurantID) or describes one to find or create.
-type WantToTryInput struct {
-	RestaurantID   *uuid.UUID
-	RestaurantName string
-	Address        string
-	City           string
-	GooglePlaceID  string
-	GoogleMetadata GoogleRestaurantMetadata
-	Category       string
-	// SuggestedByID is the person whose idea it was, or nil for Everybody.
-	SuggestedByID *uuid.UUID
-	Note          string
-}
-
-// RestedFavorite is a restaurant the family rated well and has not been back
-// to lately, so the "Where should we eat?" spinner can land on it.
-type RestedFavorite struct {
-	Restaurant Restaurant
-	// AverageRating counts only visits whose ratings count in aggregates.
-	AverageRating float64
+// SpinChoice represents one open restaurant with at least one dine.
+type SpinChoice struct {
+	Restaurant    Restaurant
 	LastVisitedAt time.Time
+	// Only visits with enough raters count toward the average.
+	AverageRating float64
+	HasAverage    bool
 }
 
 // PickCount is how many times a person picked where to eat since some time.

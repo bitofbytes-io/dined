@@ -34,19 +34,21 @@ func TestRouterAnonymousAccess(t *testing.T) {
 		paths  []string
 	}{
 		{"GET", http.StatusOK, []string{
-			"/", "/dines", photo, restaurant, "/trophy-case", "/year/2025", "/want-to-try", "/where-to-eat?spin=1",
+			"/", "/dines", photo, restaurant, "/trophy-case", "/year/2025", "/where-to-eat?spin=1",
 		}},
 		{"HEAD", http.StatusOK, []string{photo}},
 		// The map handler is public even when the test server has no Places key.
 		{"GET", http.StatusServiceUnavailable, []string{"/trophy-case/map.png"}},
 		{"GET", http.StatusSeeOther, []string{
-			restaurant + "/edit", "/want-to-try/new", "/log", dine + "/edit", "/search?q=diner", "/nearby",
+			restaurant + "/edit", "/log", dine + "/edit", "/nearby",
 		}},
 		{"POST", http.StatusUnauthorized, []string{
 			restaurant, restaurant + "/delete", restaurant + "/chain", restaurant + "/google-refresh", restaurant + "/google-link",
-			"/want-to-try", "/want-to-try/link", "/want-to-try/1/delete", "/log/lookup", "/visits", dine, dine + "/delete",
+			"/log/lookup", "/visits", dine, dine + "/delete",
 		}},
+		{"POST", http.StatusNotFound, []string{"/want-to-try", "/want-to-try/link", "/want-to-try/1/delete"}},
 		{"GET", http.StatusNotFound, []string{
+			"/search", "/want-to-try", "/want-to-try/new",
 			"/restaurants/", restaurant + "/", "/year/", "/year/2025/", "/year/2025/new", "/years", photo + "/edit",
 		}},
 		{"POST", http.StatusMethodNotAllowed, []string{"/dines", photo}},

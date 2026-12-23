@@ -14,49 +14,6 @@ import (
 	"github.com/chromedp/chromedp/kb"
 )
 
-func TestSearchRemoveCancelDoesNotDeleteRestaurant(t *testing.T) {
-	store := repository.NewMemoryStore()
-	visit := createVisit(t, store, model.VisitInput{RestaurantName: "Amigos"})
-	restaurantID := visit.Restaurant.ID
-	if err := store.DeleteVisit(t.Context(), visit.ID); err != nil {
-		t.Fatal(err)
-	}
-
-	router, token := newAuthenticatedTestRouter(t, store)
-	var deletePosts atomic.Int64
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost && r.URL.Path == "/restaurants/"+restaurantID.String()+"/delete" {
-			deletePosts.Add(1)
-		}
-		router.ServeHTTP(w, r)
-	}))
-	t.Cleanup(server.Close)
-	// app.js handles the delete dialog.
-	browserCtx := newBrowser(t, 20*time.Second)
-
-	err := chromedp.Do(browserCtx,
-		openSignedIn(server.URL, token, "/search?q=Amigos"),
-		chromedp.WaitVisible(css(`.history-remove-button`)),
-		chromedp.Click(css(`.history-remove-button`)),
-		chromedp.WaitVisible(css(`#delete-dine-modal[open]`)),
-		chromedp.Click(css(`#delete-dine-cancel-button`)),
-		chromedp.Poll[chromedp.Void](`!document.getElementById("delete-dine-modal").open`),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := deletePosts.Load(); got != 0 {
-		t.Fatalf("cancel posted to delete endpoint %d time(s), want 0", got)
-	}
-	remaining, err := store.Restaurants(t.Context(), "Amigos")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(remaining) != 1 {
-		t.Fatalf("cancel deleted search restaurant, remaining restaurants = %#v", remaining)
-	}
-}
-
 func TestDinesFilterDialogAppliesChosenFilters(t *testing.T) {
 	router, _ := newAuthenticatedTestRouter(t, repository.NewMemoryStore())
 	server := httptest.NewServer(router)

@@ -98,7 +98,7 @@ func TestMemoryPhotoPreparationFailureDoesNotWrite(t *testing.T) {
 				}
 				input.NewTag = "Should never be added"
 				snapshot := func() []byte {
-					b, err := json.Marshal([]any{store.tags, store.restaurants, store.visits, store.wantToTry})
+					b, err := json.Marshal([]any{store.tags, store.restaurants, store.visits})
 					if err != nil {
 						t.Fatal(err)
 					}

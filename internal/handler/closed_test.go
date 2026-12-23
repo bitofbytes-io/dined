@@ -17,27 +17,19 @@ import (
 func TestNearbyLeavesOutPlacesMarkedClosed(t *testing.T) {
 	ctx := context.Background()
 	store := repository.NewMemoryStore()
-	for _, input := range []model.WantToTryInput{
-		{RestaurantName: "Shuttered Cafe", GooglePlaceID: "place-shuttered"},
-		{RestaurantName: "Open Cafe", GooglePlaceID: "place-open"},
-	} {
-		if _, err := store.SaveWantToTry(ctx, input); err != nil {
-			t.Fatal(err)
-		}
-	}
-	saved, err := store.RestaurantsByPlaceIDs(ctx, []string{"place-shuttered"})
+	saved, err := store.RestaurantsByPlaceIDs(ctx, []string{"demo-hanks"})
 	if err != nil || len(saved) != 1 {
 		t.Fatalf("saved = %#v, err = %v", saved, err)
 	}
-	shuttered := saved["place-shuttered"]
+	shuttered := saved["demo-hanks"]
 	if err := store.UpdateRestaurant(ctx, shuttered.ID, model.RestaurantInput{Name: shuttered.Name, Closed: true}); err != nil {
 		t.Fatal(err)
 	}
 	fakePlaces := &fakeGooglePlacesClient{
 		configured: true,
 		nearbyPlaces: []places.Place{
-			{ID: "place-shuttered", DisplayName: places.Name{Text: "Shuttered Cafe"}},
-			{ID: "place-open", DisplayName: places.Name{Text: "Open Cafe"}},
+			{ID: "demo-hanks", DisplayName: places.Name{Text: "Shuttered Cafe"}},
+			{ID: "demo-patio", DisplayName: places.Name{Text: "Open Cafe"}},
 			// Google calls this one closed, but nobody has marked it, so it stays.
 			{ID: "place-unmarked", DisplayName: places.Name{Text: "Unmarked Closed Grill"}, BusinessStatus: places.BusinessStatusClosedPermanently},
 		},
@@ -60,20 +52,17 @@ func TestNearbyLeavesOutPlacesMarkedClosed(t *testing.T) {
 func TestNearbyExplainsWhenEveryPlaceIsClosed(t *testing.T) {
 	ctx := context.Background()
 	store := repository.NewMemoryStore()
-	if _, err := store.SaveWantToTry(ctx, model.WantToTryInput{RestaurantName: "Shuttered Cafe", GooglePlaceID: "place-shuttered"}); err != nil {
-		t.Fatal(err)
-	}
-	saved, err := store.RestaurantsByPlaceIDs(ctx, []string{"place-shuttered"})
+	saved, err := store.RestaurantsByPlaceIDs(ctx, []string{"demo-hanks"})
 	if err != nil || len(saved) != 1 {
 		t.Fatalf("saved = %#v, err = %v", saved, err)
 	}
-	shuttered := saved["place-shuttered"]
+	shuttered := saved["demo-hanks"]
 	if err := store.UpdateRestaurant(ctx, shuttered.ID, model.RestaurantInput{Name: shuttered.Name, Closed: true}); err != nil {
 		t.Fatal(err)
 	}
 	fakePlaces := &fakeGooglePlacesClient{
 		configured:   true,
-		nearbyPlaces: []places.Place{{ID: "place-shuttered", DisplayName: places.Name{Text: "Shuttered Cafe"}}},
+		nearbyPlaces: []places.Place{{ID: "demo-hanks", DisplayName: places.Name{Text: "Shuttered Cafe"}}},
 	}
 	rec := httptest.NewRecorder()
 

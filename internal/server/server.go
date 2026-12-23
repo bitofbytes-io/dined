@@ -74,15 +74,10 @@ func (s *Server) Router() http.Handler {
 	r.Get("/trophy-case", h.Trophy)
 	r.Get("/trophy-case/map.png", h.TrophyMap)
 	r.Get("/year/{year}", h.Year)
-	r.Get("/want-to-try", h.WantToTry)
 	r.Get("/where-to-eat", h.Spinner)
 
 	r.Group(func(r chi.Router) {
 		r.Use(middleware.Auth(s.authService, s.cfg.SecureCookies))
-		r.Get("/want-to-try/new", h.NewWantToTryPage)
-		r.Post("/want-to-try", h.SaveWantToTry)
-		r.Post("/want-to-try/link", h.LookupWantToTryLink)
-		r.Post("/want-to-try/{id}/delete", h.DeleteWantToTry)
 
 		r.Get("/log", h.LogPage)
 		r.Post("/log/lookup", h.LogLookup)
@@ -98,7 +93,6 @@ func (s *Server) Router() http.Handler {
 		r.Post("/restaurants/{id}/google-refresh", h.RefreshRestaurantGoogle)
 		r.Post("/restaurants/{id}/google-link", h.LinkRestaurantGoogle)
 
-		r.Get("/search", h.Search)
 		r.Get("/nearby", h.Nearby)
 	})
 

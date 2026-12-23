@@ -15,7 +15,6 @@ type MemoryStore struct {
 	tags        []model.Tag
 	restaurants []model.Restaurant
 	visits      []model.Visit
-	wantToTry   []memoryWantToTry
 }
 
 func NewMemoryStore() *MemoryStore {

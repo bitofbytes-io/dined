@@ -8,46 +8,37 @@ import (
 	"github.com/bitofbytes-io/dined/internal/model"
 )
 
-// RestedFavorites lists the restaurants whose ratings average at least
-// minAverage, counting only visits whose ratings count in aggregates, and
-// whose latest visit, rated or not, was before lastVisitedBefore. Restaurants
-// marked permanently closed are left out. They are ordered by name.
-func (s *Store) RestedFavorites(ctx context.Context, minAverage float64, lastVisitedBefore time.Time) ([]model.RestedFavorite, error) {
+// SpinChoices includes each open restaurant once, even when no ratings
+// qualify for its average. The latest visit counts regardless of rating.
+func (s *Store) SpinChoices(ctx context.Context) ([]model.SpinChoice, error) {
 	rows, err := s.pool.Query(ctx, `WITH`+aggregateRatingsCTE+`,
-		favorites AS (
-			SELECT v.restaurant_id, AVG(vr.rating) AS average_rating
+		history AS (
+			SELECT v.restaurant_id, MAX(v.visited_at) AS last_visit,
+			       AVG(vr.rating) AS average_rating
 			FROM dining_visits v
-			JOIN aggregate_ratings vr ON vr.visit_id = v.id
+			LEFT JOIN aggregate_ratings vr ON vr.visit_id = v.id
 			GROUP BY v.restaurant_id
-			HAVING AVG(vr.rating) >= $2
-		),
-		last_visits AS (
-			SELECT restaurant_id, MAX(visited_at) AS last_visited_at
-			FROM dining_visits
-			GROUP BY restaurant_id
 		)
-		SELECT `+restaurantColumns+`, f.average_rating, l.last_visited_at
-		FROM favorites f
-		JOIN restaurants r ON r.id = f.restaurant_id
-		JOIN last_visits l ON l.restaurant_id = r.id
-		WHERE l.last_visited_at < $3
-		  AND r.closed_at IS NULL
-		ORDER BY r.name, r.id`, model.MinAggregateRaters, minAverage, lastVisitedBefore)
+		SELECT `+restaurantColumns+`, h.last_visit, COALESCE(h.average_rating, 0), h.average_rating IS NOT NULL
+		FROM restaurants r
+		JOIN history h ON h.restaurant_id = r.id
+		WHERE r.closed_at IS NULL
+		ORDER BY r.name, r.id`, model.MinAggregateRaters)
 	if err != nil {
-		return nil, fmt.Errorf("rested favorites: %w", err)
+		return nil, fmt.Errorf("spinner choices: %w", err)
 	}
 	defer rows.Close()
 
-	var favorites []model.RestedFavorite
+	var choices []model.SpinChoice
 	for rows.Next() {
-		var favorite model.RestedFavorite
-		dest := append(restaurantDest(&favorite.Restaurant), &favorite.AverageRating, &favorite.LastVisitedAt)
+		var choice model.SpinChoice
+		dest := append(restaurantDest(&choice.Restaurant), &choice.LastVisitedAt, &choice.AverageRating, &choice.HasAverage)
 		if err := rows.Scan(dest...); err != nil {
-			return nil, fmt.Errorf("scan rested favorite: %w", err)
+			return nil, fmt.Errorf("scan spinner choice: %w", err)
 		}
-		favorites = append(favorites, favorite)
+		choices = append(choices, choice)
 	}
-	return favorites, rows.Err()
+	return choices, rows.Err()
 }
 
 // PickCounts counts each person's picks since a time, in people order, with

@@ -3,7 +3,7 @@
   {{range .Places}}
     <article class="restaurant-row place-row">
       <div>
-        <strong>{{.DisplayName.Text}}</strong>{{if .Rating}}<em>{{score .Rating}} Google</em>{{end}}
+        <div class="place-title"><strong>{{.DisplayName.Text}}</strong>{{if .Rating}}<em>{{score .Rating}} Google</em>{{end}}</div>
         {{with index $.DinedPlaces .ID}}
           <a class="dined-stamp" href="/restaurants/{{.Restaurant.ID}}">Dined {{.VisitCount}}x{{if .HasAverage}} · Avg {{score .AverageRating}}{{end}}{{with .LatestVisit}} · Last {{monthYear .VisitedAt}}{{end}}</a>
         {{end}}
@@ -12,7 +12,6 @@
       <span>{{if $.HasLocation}}{{distance $.OriginLatitude $.OriginLongitude .}} · {{end}}{{if price .PriceLevel}}{{dollars (price .PriceLevel)}}{{else}}Price not listed{{end}}</span>
       {{if $.Authenticated}}
         <a class="small-cta" href="{{logPlaceLink .}}">Log this dine</a>
-        {{template "want-to-try-link" (wantToTryPlaceLink $.WantToTrySheet .)}}
       {{end}}
     </article>
   {{end}}

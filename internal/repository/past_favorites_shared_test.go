@@ -1,7 +1,6 @@
 package repository
 
 import (
-	"context"
 	"math"
 	"testing"
 
@@ -32,11 +31,11 @@ func assertPastFavorites(t *testing.T, store DinerStore) {
 	createSpinTestVisit(t, store, "Solo Rated", 300, nil, map[uuid.UUID]float64{daniel.ID: 10})
 
 	const minAverage, months = 7.0, 6
-	favorites, err := store.RestedFavorites(context.Background(), minAverage, spinTestNow.AddDate(0, 0, -30))
+	favorites, err := store.SpinChoices(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	favorites = model.PastFavorites(favorites, spinTestNow.AddDate(0, -months, 0))
+	favorites = model.PastFavorites(favorites, minAverage, spinTestNow.AddDate(0, -months, 0))
 	want := []struct {
 		name    string
 		average float64
@@ -60,11 +59,11 @@ func assertPastFavorites(t *testing.T, store DinerStore) {
 	// Closed restaurants stay off the list.
 	closed := favorites[0].Restaurant
 	setRestaurantClosed(t, store, closed.ID, true)
-	favorites, err = store.RestedFavorites(context.Background(), minAverage, spinTestNow.AddDate(0, 0, -30))
+	favorites, err = store.SpinChoices(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	favorites = model.PastFavorites(favorites, spinTestNow.AddDate(0, -months, 0))
+	favorites = model.PastFavorites(favorites, minAverage, spinTestNow.AddDate(0, -months, 0))
 	if len(favorites) != len(want)-1 || favorites[0].Restaurant.ID == closed.ID {
 		t.Fatalf("past favorites after closing %s = %#v", closed.Name, favorites)
 	}

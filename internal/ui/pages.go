@@ -14,7 +14,6 @@ type LayoutData struct {
 	Authenticated  bool
 	Error          string
 	Notice         string
-	WantToTrySheet *WantToTrySheetData
 	TrophyMapReady bool
 }
 
@@ -51,7 +50,6 @@ type HomeData struct {
 	Turn           *model.Person
 	Visits         []model.Visit
 	ReadOnlyVisits bool
-	WantToTryCount int
 }
 
 type DinesData struct {
@@ -98,8 +96,7 @@ type LogData struct {
 	LayoutData
 	PlaceLookup
 	VisitFields
-	Restaurants   []model.Restaurant
-	WantToTryItem *model.WantToTryItem
+	Restaurants []model.Restaurant
 }
 
 type VisitEditData struct {
@@ -108,15 +105,7 @@ type VisitEditData struct {
 	DinesURL string
 }
 
-type SearchData struct {
-	LayoutData
-	Query         string
-	LocationQuery string
-	SearchResults []RestaurantResult
-	Places        []places.Place
-}
-
-// PlaceResults supplies the place-results template. Only Nearby has visit
+// PlaceResults supplies nearby restaurants with their visit
 // history and a location to measure distances from.
 type PlaceResults struct {
 	LayoutData
@@ -127,41 +116,9 @@ type PlaceResults struct {
 	OriginLongitude float64
 }
 
-func (d SearchData) PlaceResults() PlaceResults {
-	return PlaceResults{LayoutData: d.LayoutData, Places: d.Places}
-}
-
 type NearbyData struct {
 	PlaceResults
 	Query          string
 	LocationQuery  string
 	LocationStatus string
-}
-
-type WantToTryData struct {
-	LayoutData
-	MapsLink       string
-	WantToTryItems []model.WantToTryItem
-}
-
-// WantToTryFields is shared by the save sheet and the standalone form.
-type WantToTryFields struct {
-	People             []model.Person
-	WantToTryForm      url.Values
-	WantToTrySuggester string
-	WantToTryNote      string
-}
-
-type WantToTrySheetData struct {
-	WantToTryFields
-	RequestURI    string
-	WantToTryKeys map[string]bool // restaurant IDs and Google place IDs on the list
-}
-
-type WantToTryNewData struct {
-	LayoutData
-	WantToTryFields
-	WantToTryName      string
-	WantToTryAddress   string
-	WantToTryCancelURL string
 }

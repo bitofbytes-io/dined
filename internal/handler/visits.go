@@ -24,9 +24,8 @@ func (h *Handler) Home(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data := ui.HomeData{
-		LayoutData:     h.layout(r, ""),
-		Visits:         visits,
-		WantToTryCount: h.wantToTryCount(r),
+		LayoutData: h.layout(r, ""),
+		Visits:     visits,
 	}
 	counts, err := h.store.PickCounts(r.Context(), time.Now().AddDate(0, 0, -spinTurnDays))
 	if err != nil {
@@ -233,7 +232,7 @@ func (h *Handler) CreateVisit(w http.ResponseWriter, r *http.Request) {
 	}
 	uploadResult = metrics.ResultSuccess
 	slog.Info("visit created", "visit_id", visitID, "picker_id", pickerLogValue(input.PickerID), "rating_count", len(input.Ratings), "tag_count", len(input.TagIDs), "photo_count", len(input.Photos))
-	http.Redirect(w, r, h.createdVisitURL(r, *visitID), http.StatusSeeOther) //nolint:gosec // G710: redirect target is a server-relative path with a fixed prefix
+	http.Redirect(w, r, h.dinesVisitURL(r, *visitID), http.StatusSeeOther) //nolint:gosec // G710: redirect target is a server-relative path with a fixed prefix
 }
 
 func (h *Handler) EditVisitPage(w http.ResponseWriter, r *http.Request) {
@@ -328,7 +327,7 @@ func (h *Handler) logData(r *http.Request) (ui.LogData, error) {
 		Restaurants: restaurants,
 	}
 	overlayLogPlace(&data, r.URL.Query())
-	return data, h.addWantToTryLogPrefill(r, &data)
+	return data, nil
 }
 
 // countPhotoUploads records the new photos in a parsed dine form as uploads

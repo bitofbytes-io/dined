@@ -5,10 +5,8 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"net/url"
 
 	"github.com/bitofbytes-io/dined/internal/places"
-	"github.com/bitofbytes-io/dined/internal/ui"
 )
 
 const (
@@ -46,20 +44,4 @@ func (h *Handler) resolveMapsLink(ctx context.Context, link string) (*places.Pla
 		return nil, http.StatusUnprocessableEntity, unresolvedMapsLinkMessage
 	}
 	return place, 0, ""
-}
-
-// wantToTryLinkValues resolves a pasted Google Maps link into the save form
-// values for its place. On failure it shows the Want to Try list again with the
-// reason and the pasted link, and returns false.
-func (h *Handler) wantToTryLinkValues(w http.ResponseWriter, r *http.Request, link string) (url.Values, bool) {
-	place, status, message := h.resolveMapsLink(r.Context(), link)
-	if place == nil {
-		data := ui.WantToTryData{LayoutData: h.layout(r, "Want to Try"), MapsLink: link}
-		data.Error = message
-		h.renderWantToTry(w, r, status, data)
-		return nil, false
-	}
-	values := ui.WantToTryPlaceValues(*place)
-	values.Set("return_to", r.PostFormValue("return_to"))
-	return values, true
 }

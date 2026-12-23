@@ -7,7 +7,6 @@
       {{with .Turn}}<p class="turn">{{.Name}}’s turn to pick!</p>{{end}}
       <h1 id="tonight">Where should<br>we eat?</h1>
       <a class="pick-button" href="/where-to-eat?spin=1"><img src="/static/assets/menu/dice.webp" alt="">Pick for us</a>
-      <a class="{{if .WantToTryCount}}want-teaser{{else}}list-link{{end}}" href="/want-to-try">{{if .WantToTryCount}}{{.WantToTryCount}} {{if eq .WantToTryCount 1}}place{{else}}places{{end}} on our Want to Try list{{else}}See our list{{end}} →</a>
     </div>
   </section>
   <section class="recent">

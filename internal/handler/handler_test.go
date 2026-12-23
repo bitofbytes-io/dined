@@ -38,12 +38,12 @@ func TestNearbyTextQuery(t *testing.T) {
 	}
 }
 
-func TestSearchRejectsOverlongQuery(t *testing.T) {
+func TestNearbyRejectsOverlongQuery(t *testing.T) {
 	handler := New(nil, nil, nil, nil, nil)
-	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/search?q="+strings.Repeat("a", maxPlacesQueryLength+1), nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/nearby?q="+strings.Repeat("a", maxPlacesQueryLength+1), nil)
 	rec := httptest.NewRecorder()
 
-	handler.Search(rec, req)
+	handler.Nearby(rec, req)
 
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusBadRequest)
@@ -269,7 +269,7 @@ func TestOptionalFloatRejectsNonFiniteValues(t *testing.T) {
 func TestNearbyStampsPlacesWeHaveDined(t *testing.T) {
 	ctx := context.Background()
 	store := repository.NewMemoryStore()
-	saved, err := store.RestaurantsByPlaceIDs(ctx, []string{"demo-hanks"})
+	saved, err := store.RestaurantsByPlaceIDs(ctx, []string{"demo-hanks", "demo-patio"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,15 +284,21 @@ func TestNearbyStampsPlacesWeHaveDined(t *testing.T) {
 	if len(visits) == 0 {
 		t.Fatal("expected the memory store to have visits to Hank's")
 	}
-	// A place saved only to Want to Try has a restaurant but no dines.
-	if _, err := store.SaveWantToTry(ctx, model.WantToTryInput{RestaurantName: "Wish List Cafe", GooglePlaceID: "place-wish"}); err != nil {
-		t.Fatal(err)
+	// A saved restaurant with no remaining dines gets no stamp.
+	patioVisits, err := store.RestaurantVisits(ctx, saved["demo-patio"].ID)
+	if err != nil || len(patioVisits) == 0 {
+		t.Fatalf("patio visits = %v, err = %v", patioVisits, err)
+	}
+	for _, visit := range patioVisits {
+		if err := store.DeleteVisit(ctx, visit.ID); err != nil {
+			t.Fatal(err)
+		}
 	}
 	fakePlaces := &fakeGooglePlacesClient{
 		configured: true,
 		nearbyPlaces: []places.Place{
 			{ID: "demo-hanks", DisplayName: places.Name{Text: "Hank's Downtown Diner"}},
-			{ID: "place-wish", DisplayName: places.Name{Text: "Wish List Cafe"}},
+			{ID: "demo-patio", DisplayName: places.Name{Text: "El Patio Verde"}},
 			{ID: "place-new", DisplayName: places.Name{Text: "Brand New Bistro"}},
 		},
 	}
@@ -316,7 +322,7 @@ func TestNearbyStampsPlacesWeHaveDined(t *testing.T) {
 	if !strings.Contains(body, "Last "+result.LatestVisit.VisitedAt.In(apptime.EasternLocation()).Format("Jan 2006")+"</a>") {
 		t.Fatalf("stamp missing the latest visit month:\n%s", body)
 	}
-	for _, name := range []string{"Wish List Cafe", "Brand New Bistro"} {
+	for _, name := range []string{"El Patio Verde", "Brand New Bistro"} {
 		if !strings.Contains(body, name) {
 			t.Fatalf("body missing place %q", name)
 		}

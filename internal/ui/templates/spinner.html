@@ -1,50 +1,43 @@
 {{define "spinner"}}
 {{template "top" .}}
-<main class="page-band want-page spin-page">
-  <section class="wide-ticket want-panel">
+<main class="page-band spin-page">
+  <section class="wide-ticket spin-panel">
     {{with .Spin}}
     <div class="banner"><h1>Where should we eat?</h1><img class="spot" src="/static/assets/menu/dice.webp" alt=""></div>
-    <div class="want-head">
-      <p class="want-meta">{{if .Total}}{{.Total}} {{if eq .Total 1}}place{{else}}places{{end}} in the hat: our Want to Try list, plus favorites rated {{score .MinAverage}}+ that we haven't had in {{.RestDays}} days.{{end}}</p>
-    </div>
     {{if .Total}}
     <form class="spin-form" method="get" action="/where-to-eat">
       <input type="hidden" name="spin" value="1">
       {{with .Pick}}<input type="hidden" name="last" value="{{.Restaurant.ID}}">{{end}}
-      <label class="want-field">Pick from<select name="from">
-        <option value="">Anywhere</option>
-        {{with .Cuisines}}<optgroup label="Cuisine">{{range .}}<option value="{{.Value}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}</optgroup>{{end}}
-        {{with .Cities}}<optgroup label="City">{{range .}}<option value="{{.Value}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}</optgroup>{{end}}
-      </select></label>
+      <p>{{if eq .Total 1}}One place to pick from so far.{{else}}Pick at random from {{.Total}} places we’ve eaten before.{{end}}</p>
       <button class="primary-button">{{if .Pick}}Spin again{{else}}Spin{{end}}</button>
     </form>
     {{with .Pick}}
-    <article class="want-card spin-card" data-spin-result data-spin-reel="{{$.Spin.ReelJSON}}" aria-live="polite">
-      <img class="dish" src="/static/assets/menu/{{restaurantArt .Restaurant}}.webp" alt=""><p class="eyebrow">{{if .WantToTry}}From Want to Try{{else}}Old favorite{{end}}</p>
+    <article class="spin-card" data-spin-result data-spin-reel="{{$.Spin.ReelJSON}}" aria-live="polite">
+      <img class="dish" src="/static/assets/menu/{{restaurantArt .Restaurant}}.webp" alt=""><p class="eyebrow">Tonight’s pick</p>
       <h2><a href="/restaurants/{{.Restaurant.ID}}" data-spin-name>{{.Restaurant.Name}}</a></h2>
       <div class="spin-details">
-        {{with wantToTryPlaceLine .Restaurant}}<p class="want-meta">{{.}}</p>{{end}}
-        {{with .WantToTry}}<p class="want-meta">{{wantToTryIdea .SuggestedBy}} · added {{wantToTryAge .CreatedAt}}</p>{{with .Note}}<p class="want-note">{{.}}</p>{{end}}{{else}}{{with .Favorite}}<p class="want-meta">Rated {{score .AverageRating}} · last here {{wantToTryAge .LastVisitedAt}}</p>{{end}}{{end}}
-        {{with $.Spin.Turn}}<p class="spin-turn">{{if avatar .Name}}<img src="{{avatar .Name}}" alt="">{{end}}<span>Nobody agrees? It's <b>{{.Name}}'s</b> turn to pick. <span class="want-meta">Fewest picks in the last {{$.Spin.TurnDays}} days.</span></span></p>{{end}}
+        {{with placeLine .Restaurant}}<p class="spin-meta">{{.}}</p>{{end}}
+        <p class="spin-meta">{{if .HasAverage}}Rated {{score .AverageRating}} · {{end}}Last here {{date .LastVisitedAt}}</p>
+        {{with $.Spin.Turn}}<p class="spin-turn">{{if avatar .Name}}<img src="{{avatar .Name}}" alt="">{{end}}<span>Nobody agrees? It's <b>{{.Name}}'s</b> turn to pick. <span class="spin-meta">Fewest picks in the last {{$.Spin.TurnDays}} days.</span></span></p>{{end}}
       </div>
     </article>
     {{end}}
     {{else}}
-    <div class="want-card want-empty">
-      <p>Nothing in the hat yet. Save a place to Want to Try, or rate a few dines, and check back.</p>
-      <a class="secondary-button" href="/want-to-try">See Want to Try</a>
+    <div class="spin-empty">
+      <p>No places to pick from yet. Log a dine to get the spinner going.</p>
+      {{if $.Authenticated}}<a class="primary-button" href="/log">Log a Dine</a>{{end}}
     </div>
     {{end}}
     {{with .PastFavorites}}
     <section class="past-favorites" aria-labelledby="past-favorites-title">
       <h2 id="past-favorites-title">Haven't been in a while</h2>
-      <p class="want-meta">Favorites rated {{score $.Spin.PastFavoriteMinAverage}}+ that we haven't been to in over {{$.Spin.PastFavoriteMonths}} months.</p>
-      <ul class="want-card" data-past-favorites>
-        {{range .}}<li class="want-row">
-          <div class="want-main">
+      <p class="spin-meta">Favorites rated {{score $.Spin.PastFavoriteMinAverage}}+ that we haven't been to in over {{$.Spin.PastFavoriteMonths}} months.</p>
+      <ul data-past-favorites>
+        {{range .}}<li class="past-row">
+          <div class="past-main">
             <strong><a href="/restaurants/{{.Restaurant.ID}}">{{.Restaurant.Name}}</a></strong>
-            {{with wantToTryPlaceLine .Restaurant}}<span class="want-meta">{{.}}</span>{{end}}
-            <span class="want-meta">Last here {{date .LastVisitedAt}} · {{wantToTryAge .LastVisitedAt}}</span>
+            {{with placeLine .Restaurant}}<span class="spin-meta">{{.}}</span>{{end}}
+            <span class="spin-meta">Last here {{date .LastVisitedAt}}</span>
           </div>
           <span class="past-rating" aria-label="Average rating {{score .AverageRating}}">{{score .AverageRating}}</span>
         </li>{{end}}

@@ -13,7 +13,7 @@ import (
 	"golang.org/x/net/html"
 )
 
-func TestRouterDeletesUnvisitedRestaurantAndPreservesSearch(t *testing.T) {
+func TestRouterDeletesUnvisitedRestaurantAndReturnsToDines(t *testing.T) {
 	ctx := context.Background()
 	store := repository.NewMemoryStore()
 	visit := createVisit(t, store, model.VisitInput{RestaurantName: "Amigos"})
@@ -27,8 +27,8 @@ func TestRouterDeletesUnvisitedRestaurantAndPreservesSearch(t *testing.T) {
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("got status %d, want %d: %s", rec.Code, http.StatusSeeOther, rec.Body.String())
 	}
-	if location := rec.Header().Get("Location"); location != "/search?q=Amigos" {
-		t.Fatalf("redirect location = %q, want /search?q=Amigos", location)
+	if location := rec.Header().Get("Location"); location != "/dines" {
+		t.Fatalf("redirect location = %q, want /dines", location)
 	}
 	remaining, err := store.Restaurants(ctx, "Amigos")
 	if err != nil {

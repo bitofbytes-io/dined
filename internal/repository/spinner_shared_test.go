@@ -34,23 +34,22 @@ func createSpinTestVisit(t *testing.T, store DinerStore, name string, daysAgo in
 	}
 }
 
-func assertRestedFavorites(t *testing.T, store DinerStore) {
+func assertSpinChoices(t *testing.T, store DinerStore) {
 	t.Helper()
 	daniel, jen, _, _ := storePeople(t, store)
 	two := func(a, b float64) map[uuid.UUID]float64 { return map[uuid.UUID]float64{daniel.ID: a, jen.ID: b} }
 	createSpinTestVisit(t, store, "Old Favorite", 60, &daniel, two(8, 8))
-	// Exactly the minimum average counts.
 	createSpinTestVisit(t, store, "Borderline", 45, &jen, two(6.5, 7.5))
 	// A single-rater visit is left out of the average but still counts as a visit.
 	createSpinTestVisit(t, store, "Mixed", 80, nil, two(9, 9))
 	createSpinTestVisit(t, store, "Mixed", 50, nil, map[uuid.UUID]float64{daniel.ID: 2})
-	// Too recent, too low, or never rated by two people.
+	// Recent, low-rated and solo-rated restaurants are all eligible.
 	createSpinTestVisit(t, store, "Recent Favorite", 60, nil, two(9, 9))
 	createSpinTestVisit(t, store, "Recent Favorite", 5, nil, map[uuid.UUID]float64{daniel.ID: 9})
 	createSpinTestVisit(t, store, "Meh Place", 60, nil, two(6, 6.5))
 	createSpinTestVisit(t, store, "Solo Rated", 60, nil, map[uuid.UUID]float64{daniel.ID: 10})
 
-	favorites, err := store.RestedFavorites(context.Background(), 7, spinTestNow.AddDate(0, 0, -30))
+	choices, err := store.SpinChoices(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,19 +59,22 @@ func assertRestedFavorites(t *testing.T, store DinerStore) {
 		daysAgo int
 	}{
 		{"Borderline", 7, 45},
+		{"Meh Place", 6.25, 60},
 		{"Mixed", 9, 50},
 		{"Old Favorite", 8, 60},
+		{"Recent Favorite", 9, 5},
+		{"Solo Rated", 0, 60},
 	}
-	if len(favorites) != len(want) {
-		t.Fatalf("favorites = %#v, want %v", favorites, want)
+	if len(choices) != len(want) {
+		t.Fatalf("choices = %#v, want %v", choices, want)
 	}
 	for i, w := range want {
-		got := favorites[i]
-		if got.Restaurant.Name != w.name || math.Abs(got.AverageRating-w.average) > 0.001 || !got.LastVisitedAt.Equal(spinTestNow.AddDate(0, 0, -w.daysAgo)) {
-			t.Fatalf("favorite %d = %s %.2f %s, want %s %.2f %d days ago", i, got.Restaurant.Name, got.AverageRating, got.LastVisitedAt, w.name, w.average, w.daysAgo)
+		got := choices[i]
+		if got.HasAverage != (w.name != "Solo Rated") || got.Restaurant.Name != w.name || math.Abs(got.AverageRating-w.average) > 0.001 || !got.LastVisitedAt.Equal(spinTestNow.AddDate(0, 0, -w.daysAgo)) {
+			t.Fatalf("choice %d = %s %.2f %s, want %s %.2f %d days ago", i, got.Restaurant.Name, got.AverageRating, got.LastVisitedAt, w.name, w.average, w.daysAgo)
 		}
 		if got.Restaurant.Category == nil || *got.Restaurant.Category != "Diner" {
-			t.Fatalf("favorite %s category = %v, want Diner", got.Restaurant.Name, got.Restaurant.Category)
+			t.Fatalf("choice %s category = %v, want Diner", got.Restaurant.Name, got.Restaurant.Category)
 		}
 	}
 }

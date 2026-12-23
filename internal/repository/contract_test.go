@@ -44,16 +44,11 @@ func TestDinerStoreContract(t *testing.T) {
 		{"YearInReviewTiesBreakByRestaurantID", assertYearInReviewTiesBreakByRestaurantID},
 		{"YearInReviewWithoutVisits", assertYearInReviewWithoutVisits},
 
-		{"RestedFavorites", assertRestedFavorites},
+		{"SpinChoices", assertSpinChoices},
 		{"PastFavorites", assertPastFavorites},
 		{"PickCounts", assertPickCounts},
-		{"ClosedRestaurantsLeaveSpinnerAndWantToTry", assertClosedRestaurantsLeaveSpinnerAndWantToTry},
+		{"ClosedRestaurantsLeaveSpinner", assertClosedRestaurantsLeaveSpinner},
 		{"ClosedRestaurantsKeepHistory", assertClosedRestaurantsKeepHistory},
-		{"WantToTrySaveListAndDelete", assertWantToTrySaveListAndDelete},
-		{"WantToTryClearsWhenDineLogged", assertWantToTryClearsWhenDineLogged},
-		{"WantToTryClearsWhenDineMovedThere", assertWantToTryClearsWhenDineMovedThere},
-		{"WantToTryRejectsBadInput", assertWantToTryRejectsBadInput},
-		{"WantToTryGoesWithDeletedRestaurant", assertWantToTryGoesWithDeletedRestaurant},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Run("memory", func(t *testing.T) { test.check(t, emptyMemoryStore()) })

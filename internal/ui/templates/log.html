@@ -20,10 +20,9 @@
           </details>
         </section>
         {{if .Draft.Place.Get "google_place_id"}}<p class="place-source">Google place loaded: {{.Draft.Place.Get "restaurant_name"}}</p>{{end}}
-        {{with .WantToTryItem}}<p class="place-source">From Want to Try · {{wantToTryIdea .SuggestedBy}}</p><input type="hidden" name="want_to_try" value="{{.ID}}">{{end}}
         <div class="console-grid">
           <section class="form-section restaurant-console">
-            <input type="hidden" name="restaurant_id" value="{{.Draft.Place.Get "restaurant_id"}}"{{if .WantToTryItem}} data-prefill-id="{{.Draft.Place.Get "restaurant_id"}}"{{end}}>
+            <input type="hidden" name="restaurant_id" value="{{.Draft.Place.Get "restaurant_id"}}">
             <input type="hidden" name="city" value="{{.Draft.Place.Get "city"}}">
             <input type="hidden" name="latitude" value="{{.Draft.Place.Get "latitude"}}">
             <input type="hidden" name="longitude" value="{{.Draft.Place.Get "longitude"}}">

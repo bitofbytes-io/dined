@@ -232,7 +232,7 @@ func TestMenuResponsivePages(t *testing.T) {
 		t.Fatal(err)
 	}
 	paths := []string{
-		"/", "/dines", "/log", "/trophy-case", "/want-to-try", "/where-to-eat", "/nearby", "/search?q=Hank",
+		"/", "/dines", "/log", "/trophy-case", "/where-to-eat", "/nearby", "/dines?q=Hank",
 		restaurant, restaurant + "/edit", "/visits/" + visits[0].ID.String() + "/edit", "/year/" + visits[0].VisitedAt.Format("2006"),
 	}
 	for _, width := range []int64{390, 1440, 320, 768} {

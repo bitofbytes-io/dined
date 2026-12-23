@@ -21,14 +21,14 @@ func postRestaurantForm(t *testing.T, router http.Handler, token string, restaur
 	}
 }
 
-func TestRouterClosedRestaurantsLeaveSpinnerAndWantToTryButKeepHistory(t *testing.T) {
+func TestRouterClosedRestaurantsLeaveSpinnerButKeepHistory(t *testing.T) {
 	store := spinnerTestStore(t)
 	router, token := newAuthenticatedTestRouter(t, store)
 	patio := findRestaurant(t, store, "Patio")
 	haunt := findRestaurant(t, store, "Old Haunt")
 
 	body := getPublic(router, "/where-to-eat").Body.String()
-	if !strings.Contains(body, "2 places in the hat") {
+	if !strings.Contains(body, "4 places we’ve eaten before") {
 		t.Fatalf("spinner before closing:\n%s", body)
 	}
 
@@ -41,11 +41,8 @@ func TestRouterClosedRestaurantsLeaveSpinnerAndWantToTryButKeepHistory(t *testin
 			t.Fatalf("spinner still offers closed %s:\n%s", name, spinner)
 		}
 	}
-	if !strings.Contains(spinner, "Nothing in the hat yet") || strings.Contains(spinner, "data-spin-result") {
-		t.Fatalf("spinner with only closed places:\n%s", spinner)
-	}
-	if want := getWithSession(router, token, "/want-to-try").Body.String(); strings.Contains(want, "El Patio Verde") {
-		t.Fatalf("want to try still lists the closed restaurant:\n%s", want)
+	if !strings.Contains(spinner, "2 places we’ve eaten before") || !strings.Contains(spinner, "data-spin-result") {
+		t.Fatalf("spinner should keep both open restaurants:\n%s", spinner)
 	}
 
 	// History keeps the closed restaurant's visits, now with a Closed badge.
@@ -57,8 +54,8 @@ func TestRouterClosedRestaurantsLeaveSpinnerAndWantToTryButKeepHistory(t *testin
 	if !strings.Contains(page, `badge-closed">Closed`) {
 		t.Fatalf("restaurant page missing Closed badge:\n%s", page)
 	}
-	search := getWithSession(router, token, "/search?q=Old+Haunt").Body.String()
-	if !strings.Contains(search, `<em class="closed-tag">Closed</em>`) {
+	search := getWithSession(router, token, "/dines?q=Old+Haunt").Body.String()
+	if !strings.Contains(search, `<span class="badge badge-closed">Closed</span>`) {
 		t.Fatalf("search missing Closed tag:\n%s", search)
 	}
 
@@ -68,7 +65,7 @@ func TestRouterClosedRestaurantsLeaveSpinnerAndWantToTryButKeepHistory(t *testin
 		t.Fatalf("edit form should show Old Haunt closed:\n%s", edit)
 	}
 	postRestaurantForm(t, router, token, haunt, false)
-	if body := getPublic(router, "/where-to-eat").Body.String(); !strings.Contains(body, "1 place in the hat") {
+	if body := getPublic(router, "/where-to-eat").Body.String(); !strings.Contains(body, "3 places we’ve eaten before") {
 		t.Fatalf("reopened restaurant should be back in the hat:\n%s", body)
 	}
 }

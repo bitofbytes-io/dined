@@ -13,56 +13,6 @@ import (
 
 const maxPlacesQueryLength = 160
 
-func searchRedirect(q, near string) string {
-	query := url.Values{}
-	if q != "" {
-		query.Set("q", q)
-	}
-	if near != "" {
-		query.Set("near", near)
-	}
-	if len(query) == 0 {
-		return "/search"
-	}
-	return "/search?" + query.Encode()
-}
-
-func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
-	query := r.URL.Query()
-	q, near, ok := searchTerms(w, query.Get("q"), query.Get("near"))
-	if !ok {
-		return
-	}
-	restaurants, err := h.store.Restaurants(r.Context(), q)
-	if err != nil {
-		h.error(w, "search restaurants", err)
-		return
-	}
-	results, err := h.searchResults(r, restaurants)
-	if err != nil {
-		h.error(w, "search visit history", err)
-		return
-	}
-	var found []places.Place
-	if q != "" && h.placesConfigured() {
-		found, err = h.places.TextSearch(r.Context(), nearbyTextQuery(q, near))
-		if err != nil {
-			slog.Warn("places search failed", "error", err)
-		}
-	}
-	data := ui.SearchData{
-		LayoutData:    h.layout(r, "Search"),
-		Query:         q,
-		LocationQuery: near,
-		SearchResults: results,
-		Places:        found,
-	}
-	if data.Authenticated && len(found) > 0 {
-		data.WantToTrySheet = h.wantToTrySheet(r)
-	}
-	h.render(w, "search", data)
-}
-
 func (h *Handler) Nearby(w http.ResponseWriter, r *http.Request) {
 	var found []places.Place
 	var locationStatus string
@@ -108,7 +58,7 @@ func (h *Handler) Nearby(w http.ResponseWriter, r *http.Request) {
 	}
 	data := ui.NearbyData{
 		PlaceResults: ui.PlaceResults{
-			LayoutData:      h.layout(r, "Nearby"),
+			LayoutData:      h.layout(r, "Search"),
 			Places:          found,
 			DinedPlaces:     h.dinedPlaces(r, saved),
 			HasLocation:     hasCoordinates,
@@ -118,9 +68,6 @@ func (h *Handler) Nearby(w http.ResponseWriter, r *http.Request) {
 		Query:          q,
 		LocationQuery:  near,
 		LocationStatus: locationStatus,
-	}
-	if data.Authenticated && len(found) > 0 {
-		data.WantToTrySheet = h.wantToTrySheet(r)
 	}
 	h.render(w, "nearby", data)
 }
@@ -181,7 +128,6 @@ func (h *Handler) dinedPlaces(r *http.Request, saved map[string]model.Restaurant
 	}
 	dined := make(map[string]*ui.RestaurantResult, len(history))
 	for i := range history {
-		// A place saved only to Want to Try has a restaurant but no dines.
 		if history[i].VisitCount > 0 {
 			dined[*history[i].Restaurant.GooglePlaceID] = &history[i]
 		}
