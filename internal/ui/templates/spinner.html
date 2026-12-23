@@ -3,9 +3,9 @@
 <main class="page-band want-page spin-page">
   <section class="wide-ticket want-panel">
     {{with .Spin}}
+    <div class="banner"><h1>Where should we eat?</h1><img class="spot" src="/static/assets/menu/dice.webp" alt=""></div>
     <div class="want-head">
-      <h1>Where should we eat?</h1>
-      <p class="want-meta">{{if .Total}}{{.Total}} {{if eq .Total 1}}place{{else}}places{{end}} in the hat: {{end}}our Want to Try list, plus favorites rated {{score .MinAverage}}+ that we haven't had in {{.RestDays}} days.</p>
+      <p class="want-meta">{{if .Total}}{{.Total}} {{if eq .Total 1}}place{{else}}places{{end}} in the hat: our Want to Try list, plus favorites rated {{score .MinAverage}}+ that we haven't had in {{.RestDays}} days.{{end}}</p>
     </div>
     {{if .Total}}
     <form class="spin-form" method="get" action="/where-to-eat">
@@ -20,7 +20,7 @@
     </form>
     {{with .Pick}}
     <article class="want-card spin-card" data-spin-result data-spin-reel="{{$.Spin.ReelJSON}}" aria-live="polite">
-      <p class="eyebrow">{{if .WantToTry}}From Want to Try{{else}}Old favorite{{end}}</p>
+      <img class="dish" src="/static/assets/menu/{{restaurantArt .Restaurant}}.webp" alt=""><p class="eyebrow">{{if .WantToTry}}From Want to Try{{else}}Old favorite{{end}}</p>
       <h2><a href="/restaurants/{{.Restaurant.ID}}" data-spin-name>{{.Restaurant.Name}}</a></h2>
       <div class="spin-details">
         {{with wantToTryPlaceLine .Restaurant}}<p class="want-meta">{{.}}</p>{{end}}

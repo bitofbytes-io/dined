@@ -3,9 +3,11 @@
 <main class="jukebox-stage">
   {{with .YearReview}}
   <section class="year-panel">
-    <div class="year-title">
-      <p>Dined Family Soundtrack</p>
+    <div class="banner year-title">
       <h1>{{.Year}} in Review</h1>
+      <img class="mascot" src="/static/assets/menu/champion.webp" alt="">
+    </div>
+    <div>
       <nav class="year-nav" aria-label="Other years">
         {{if $.YearPrev}}<a href="/year/{{$.YearPrev}}">&larr; {{$.YearPrev}}</a>{{end}}
         <a href="/trophy-case">Trophy Case</a>

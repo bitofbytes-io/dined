@@ -2,9 +2,9 @@
 {{template "top" .}}
 <main class="page-band want-page">
   <section class="wide-ticket want-panel">
-    <div class="want-head">
+    <div class="banner want-head"><div>
       <h1>Want to Try</h1>
-      {{with len .WantToTryItems}}<p class="want-meta">{{.}} {{if eq . 1}}place{{else}}places{{end}} we want to try</p>{{end}}
+      {{with len .WantToTryItems}}<p class="want-meta">{{.}} {{if eq . 1}}place{{else}}places{{end}} we want to try</p>{{end}}</div><img class="spot" src="/static/assets/menu/shake.webp" alt="">
     </div>
     {{if .Authenticated}}<form class="want-link-form" method="post" action="/want-to-try/link" hx-boost="false">
       <label for="want-maps-link">Add from a Google Maps link</label>
@@ -13,6 +13,7 @@
     {{if .WantToTryItems}}
     <ul class="want-card">
       {{range .WantToTryItems}}<li class="want-row" data-want-to-try-row data-want-to-try-name="{{.Restaurant.Name}}">
+        <img class="dish" src="/static/assets/menu/{{restaurantArt .Restaurant}}.webp" alt="" loading="lazy">
         <div class="want-main">
           <strong><a href="/restaurants/{{.Restaurant.ID}}">{{.Restaurant.Name}}</a></strong>
           {{with wantToTryPlaceLine .Restaurant}}<span class="want-meta">{{.}}</span>{{end}}
@@ -38,11 +39,11 @@
 {{template "top" .}}
 <main class="page-band want-page">
   <form class="wide-ticket want-panel want-add" method="post" action="/want-to-try" hx-boost="false">
-    <div>
+    <div class="banner console-head"><div>
       <p class="eyebrow">Want to Try</p>
       <h1>{{.WantToTryName}}</h1>
       {{with .WantToTryAddress}}<p class="want-meta">{{.}}</p>{{end}}
-    </div>
+    </div></div>
     <input type="hidden" name="return_to" value="{{.WantToTryCancelURL}}">
     {{template "want-to-try-place-fields" .WantToTryForm}}
     {{template "want-to-try-fields" .}}

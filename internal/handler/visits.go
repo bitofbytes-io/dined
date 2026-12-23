@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/bitofbytes-io/dined/internal/metrics"
 	"github.com/bitofbytes-io/dined/internal/model"
@@ -17,16 +18,23 @@ import (
 )
 
 func (h *Handler) Home(w http.ResponseWriter, r *http.Request) {
-	visits, err := h.store.Visits(r.Context(), 6)
+	visits, err := h.store.Visits(r.Context(), 3)
 	if err != nil {
 		h.error(w, "home visits", err)
 		return
 	}
-	h.render(w, "home", ui.HomeData{
+	data := ui.HomeData{
 		LayoutData:     h.layout(r, ""),
 		Visits:         visits,
 		WantToTryCount: h.wantToTryCount(r),
-	})
+	}
+	counts, err := h.store.PickCounts(r.Context(), time.Now().AddDate(0, 0, -spinTurnDays))
+	if err != nil {
+		slog.Warn("home pick counts", "error", err)
+	} else {
+		data.Turn = whoseTurn(counts)
+	}
+	h.render(w, "home", data)
 }
 
 const (

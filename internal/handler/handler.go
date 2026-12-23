@@ -43,7 +43,7 @@ func (h *Handler) placesConfigured() bool {
 }
 
 func (h *Handler) layout(r *http.Request, title string) ui.LayoutData {
-	return ui.LayoutData{Title: title, Authenticated: middleware.CurrentUser(r, h.authService) != nil}
+	return ui.LayoutData{Path: r.URL.Path, Title: title, Authenticated: middleware.CurrentUser(r, h.authService) != nil}
 }
 
 func (h *Handler) render(w http.ResponseWriter, name string, data any) {

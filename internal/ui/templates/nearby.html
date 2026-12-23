@@ -2,9 +2,8 @@
 {{template "top" .}}
 <main class="page-band nearby-page">
   <section class="wide-ticket sign-panel nearby-panel">
-    <p class="eyebrow">Roadside Finder</p>
-    <h1>Nearby</h1>
-    <form class="nearby-controls" id="nearby-form" method="get" action="/nearby"><input type="hidden" name="lat"><input type="hidden" name="lng"><div class="nearby-search-line"><input name="q" type="search" value="{{.Query}}" placeholder="Restaurant or cuisine" aria-label="Restaurant or cuisine"><button class="primary-button" id="use-location" type="button">Search Near Me</button></div><div class="nearby-search-line nearby-fallback-line"><input name="near" type="search" value="{{.LocationQuery}}" placeholder="City, address, or neighborhood" aria-label="City, address, or neighborhood"><button class="secondary-button">Search This Area</button></div></form>
+    <div class="banner"><h1>Nearby</h1><img class="spot" src="/static/assets/menu/map.webp" alt=""></div>
+    <form class="nearby-controls" id="nearby-form" method="get" action="/nearby"><input type="hidden" name="lat"><input type="hidden" name="lng"><div class="nearby-search-line"><input name="q" type="search" value="{{.Query}}" placeholder="Restaurant or cuisine" aria-label="Restaurant or cuisine"><button class="primary-button" id="use-location" type="button">Search Near Me</button></div><div class="nearby-search-line nearby-fallback-line"><input name="near" type="search" value="{{.LocationQuery}}" placeholder="City or address" aria-label="City, address, or neighborhood"><button class="secondary-button">Search This Area</button></div></form>
     <p class="empty" id="location-status">{{if .LocationStatus}}{{.LocationStatus}}{{else}}Share your browser location, or search near a city, address, or neighborhood.{{end}}</p>
     {{if .Places}}{{template "place-results" .PlaceResults}}{{end}}
   </section>

@@ -1,30 +1,49 @@
 {{define "home"}}
 {{template "top" .}}
-	<main class="booth-stage">
-	  <section class="booth-scene" aria-label="Dined booth interior">
-	    <div class="booth-layer booth-layer-action">
-      <div class="booth-search">
-        <h1>Have we eaten here before?</h1>
-        {{if .Authenticated}}
-        <form action="/search" method="get" class="search-row">
-          <input name="q" type="search" placeholder="Search restaurants..." value="">
-          <button>Search</button>
-        </form>
-        {{else}}
-        <p>Log in to search Google Places or add new dines.</p>
-        {{end}}
-        {{with .WantToTryCount}}<a class="want-teaser" href="/want-to-try">{{.}} {{if eq . 1}}place{{else}}places{{end}} on our Want to Try list →</a>{{end}}
-      </div>
-
-      {{if .Authenticated}}<a class="image-cta" href="/log"><img src="/static/assets/dined-log-arrow-generated.png" alt="Log a Dine"></a>{{else}}<a class="image-cta" href="/api/auth/google" hx-boost="false"><img src="/static/assets/dined-log-in-arrow-generated.webp" alt="Log In"></a>{{end}}
+<main class="home">
+  <section class="special" aria-labelledby="tonight">
+    <img class="host" src="/static/assets/menu/counter.webp" alt="" fetchpriority="high">
+    <div class="special-copy">
+      {{with .Turn}}<p class="turn">{{.Name}}’s turn to pick!</p>{{end}}
+      <h1 id="tonight">Where should<br>we eat?</h1>
+      <a class="pick-button" href="/where-to-eat?spin=1"><img src="/static/assets/menu/dice.webp" alt="">Pick for us</a>
+      <a class="{{if .WantToTryCount}}want-teaser{{else}}list-link{{end}}" href="/want-to-try">{{if .WantToTryCount}}{{.WantToTryCount}} {{if eq .WantToTryCount 1}}place{{else}}places{{end}} on our Want to Try list{{else}}See our list{{end}} →</a>
     </div>
-
-    <div class="booth-recent">
-      <div class="section-head"><div><h2>Recent Dines</h2></div><a href="/dines">View all</a></div>
-      {{template "visit-list" .}}
+  </section>
+  <section class="recent">
+    <div class="section-head">
+      <h2>Recent dines</h2>
+      {{if .Authenticated}}{{template "quick-search" .}}{{end}}
     </div>
+    <div class="recent-list">
+      {{range .Visits}}
+      <article class="recent-dine">
+        <a class="recent-link" href="/restaurants/{{.Restaurant.ID}}#{{.ID}}">
+          <img class="dish" src="/static/assets/menu/{{restaurantArt .Restaurant}}.webp" alt="">
+          <div>
+            <h3>{{.Restaurant.Name}}</h3>
+            <p>{{if .Picker}}{{.Picker.Name}}’s pick{{else}}Everybody’s pick{{end}}</p>
+            {{if .Restaurant.ClosedAt}}<span class="badge badge-closed">Closed</span>{{end}}
+            <span class="score-disc" aria-label="Average {{avg .}}">{{avg .}}</span>
+          </div>
+        </a>
+        {{template "photo-strip" .}}
+      </article>
+      {{else}}<p class="empty">No dines logged yet.</p>{{end}}
+    </div>
+    <a class="all-link" href="/dines">View all dines →</a>
   </section>
 </main>
 {{template "bottom" .}}
 {{end}}
 
+{{define "quick-search"}}
+<form class="quick-search" role="search" action="/search" method="get">
+  <button aria-label="Search">{{template "magnifier"}}</button>
+  <input name="q" type="search" aria-label="Search restaurants" placeholder="Search restaurants">
+</form>
+{{end}}
+
+{{define "magnifier"}}<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>{{end}}
+
+{{define "camera"}}<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 6h3l2-3h6l2 3h3q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V8q0-2 2-2Z"/><circle cx="12" cy="13" r="4"/></svg>{{end}}

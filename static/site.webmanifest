@@ -4,8 +4,8 @@
   "description": "A family restaurant memory ledger.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#fff4d8",
-  "theme_color": "#0d6f6f",
+  "background_color": "#fff1cd",
+  "theme_color": "#ffefcc",
   "icons": [
     {
       "src": "/android-chrome-192x192.png?v=20260513",

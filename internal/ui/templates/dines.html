@@ -2,12 +2,16 @@
 {{template "top" .}}
 <main class="page-band ledger-page">
   <section class="wide-ticket ledger-panel">
-    <div class="section-head"><div><h1>All Dines</h1></div>{{if .Authenticated}}<a class="small-cta" href="/log">Log a Dine</a>{{end}}</div>
-    {{with .DinesFilter}}
-    <div class="dines-filter-bar">
-      <p class="dines-filter-status">{{if .Active}}<span class="dines-filter-summary">{{.Summary}}</span>{{end}}<span>{{.Count}}{{if gt .Pages 1}} · Page {{.Page}} of {{.Pages}}{{end}}{{if .Active}} · <a href="/dines">Clear</a>{{end}}</span></p>
-      <button type="button" class="dines-filter-button{{if .Active}} is-active{{end}}" data-dines-filter-open aria-controls="dines-filter-dialog" aria-haspopup="dialog">Filter{{if .Active}} · {{.Active}}{{end}}</button>
+    <div class="banner dines-banner">
+      <h1>All Dines</h1>
+      <div class="dines-filter-bar">
+        {{if .Authenticated}}{{template "quick-search" .}}{{end}}
+        {{with .DinesFilter}}<button type="button" class="dines-filter-button{{if .Active}} is-active{{end}}" data-dines-filter-open aria-controls="dines-filter-dialog" aria-haspopup="dialog">Filter{{if .Active}} · {{.Active}}{{end}}</button>{{end}}
+      </div>
+      <img class="mascot" src="/static/assets/menu/soda.webp" alt="">
     </div>
+    {{with .DinesFilter}}
+    <p class="dines-filter-status">{{if .Active}}<span class="dines-filter-summary">{{.Summary}}</span>{{end}}<span>{{.Count}}{{if gt .Pages 1}} · Page {{.Page}} of {{.Pages}}{{end}}{{if .Active}} · <a href="/dines">Clear</a>{{end}}</span></p>
     {{template "dines-filter-dialog" .}}
     {{end}}
     {{if or .Visits (not .DinesFilter.Active)}}

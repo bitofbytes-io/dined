@@ -9,6 +9,7 @@ import (
 
 // LayoutData supplies the top bar, flash messages and optional dialogs in bottom.
 type LayoutData struct {
+	Path           string
 	Title          string
 	Authenticated  bool
 	Error          string
@@ -47,6 +48,7 @@ type LoginData struct {
 
 type HomeData struct {
 	LayoutData
+	Turn           *model.Person
 	Visits         []model.Visit
 	ReadOnlyVisits bool
 	WantToTryCount int

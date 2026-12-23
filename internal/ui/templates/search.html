@@ -2,8 +2,7 @@
 {{template "top" .}}
 <main class="page-band search-page">
   <section class="wide-ticket sign-panel search-panel">
-    <p class="eyebrow">Counter Search</p>
-    <h1>Have we eaten here before?</h1>
+    <div class="banner"><h1>Have we eaten here before?</h1><img class="mascot" src="/static/assets/menu/soda.webp" alt=""></div>
     <form class="search-row" method="get" action="/search"><input name="q" type="search" value="{{.Query}}" placeholder="Name, city, cuisine, address or tag" aria-label="Search saved spots by name, city, cuisine, address or tag"><input name="near" type="search" value="{{.LocationQuery}}" placeholder="Near: city or neighborhood" aria-label="Near a city, neighborhood or address, for Google results"><button>Search</button></form>
     {{if .SearchResults}}
       <h2>Saved Spots</h2>

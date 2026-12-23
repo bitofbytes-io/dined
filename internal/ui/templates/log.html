@@ -3,61 +3,71 @@
 <main class="page-band order-page">
   {{/* First submit button in document order, so Enter in a dine field saves the dine instead of pressing Search Google. */}}
   <button type="submit" form="log-form" hidden tabindex="-1" aria-hidden="true" data-log-default-submit></button>
-  <section class="wide-ticket place-finder" id="find-on-google">
-    <details{{if or .PlaceQuery .PlaceNear .MapsLink}} open{{end}}>
-      <summary>Find on Google</summary>
-      {{if .PlacesConfigured}}
-      <div class="place-finder-form" data-log-lookup-row><input form="log-form" data-log-lookup-field name="place_q" type="search" value="{{.PlaceQuery}}" placeholder="Restaurant name" aria-label="Restaurant name to find on Google"><input form="log-form" data-log-lookup-field name="place_near" type="search" value="{{.PlaceNear}}" placeholder="Near: city or neighborhood" aria-label="City, neighborhood or address to search near"><button class="secondary-button" form="log-form" type="submit" formaction="/log/lookup" formnovalidate name="lookup" value="search" data-log-lookup>Search Google</button></div>
-      <div class="place-finder-form" data-log-lookup-row><input form="log-form" data-log-lookup-field name="maps_url" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" value="{{.MapsLink}}" placeholder="Or paste a Google Maps link" aria-label="Google Maps link"><button class="secondary-button" form="log-form" type="submit" formaction="/log/lookup" formnovalidate name="lookup" value="link" data-log-lookup>Use link</button></div>
-      {{if .PlaceStatus}}<p class="empty" role="status">{{.PlaceStatus}}</p>{{end}}
-      {{if .Places}}<div class="restaurant-list places-list">{{range .Places}}<article class="restaurant-row place-row"><div><strong>{{.DisplayName.Text}}</strong></div><span>{{.Address}}</span><span>{{if price .PriceLevel}}{{dollars (price .PriceLevel)}}{{else}}Price not listed{{end}}</span><button class="small-cta" type="submit" form="log-form" formaction="{{logUsePlacePath .}}" formnovalidate data-log-lookup>Use this place</button></article>{{end}}</div>{{end}}
-      {{else}}<p class="empty">Google Places is not configured for this environment, so Google places cannot be searched.</p>{{end}}
-    </details>
-  </section>
-<form class="wide-ticket log-form order-pad console-pad" method="post" action="/visits" id="log-form" data-log-form>
-    <div class="section-head console-head">
-      <div><h1>Log a Dine</h1></div>
-    </div>
-    {{if .Draft.Place.Get "google_place_id"}}<p class="place-source">Google place loaded: {{.Draft.Place.Get "restaurant_name"}}</p>{{end}}
-    {{with .WantToTryItem}}<p class="place-source">From Want to Try · {{wantToTryIdea .SuggestedBy}}</p><input type="hidden" name="want_to_try" value="{{.ID}}">{{end}}
-    <div class="console-grid">
-      <section class="form-section restaurant-console">
-        <input type="hidden" name="restaurant_id" value="{{.Draft.Place.Get "restaurant_id"}}"{{if .WantToTryItem}} data-prefill-id="{{.Draft.Place.Get "restaurant_id"}}"{{end}}>
-        <input type="hidden" name="city" value="{{.Draft.Place.Get "city"}}">
-        <input type="hidden" name="latitude" value="{{.Draft.Place.Get "latitude"}}">
-        <input type="hidden" name="longitude" value="{{.Draft.Place.Get "longitude"}}">
-        <input type="hidden" name="phone" value="{{.Draft.Place.Get "phone"}}">
-        <input type="hidden" name="website" value="{{.Draft.Place.Get "website"}}">
-        <input type="hidden" name="google_rating" value="{{.Draft.Place.Get "google_rating"}}">
-        <input type="hidden" name="google_price_level" value="{{.Draft.Place.Get "google_price_level"}}">
-        <div class="form-grid restaurant-grid">
-          <label>Restaurant
-            <input name="restaurant_name" list="restaurant-options" placeholder="Search or add restaurant" value="{{.Draft.Place.Get "restaurant_name"}}" required>
-            <datalist id="restaurant-options">
-              {{range .Restaurants}}
-                <option value="{{.Name}}" data-restaurant-id="{{.ID}}" data-address="{{str .Address}}" data-city="{{str .City}}" data-google-place-id="{{str .GooglePlaceID}}" data-category="{{str .Category}}">{{str .Address}}</option>
-              {{end}}
-            </datalist>
-          </label>
-          <label>Address<input name="address" placeholder="Optional" value="{{.Draft.Place.Get "address"}}"></label>
-          <label>Google Place ID<input name="google_place_id" placeholder="Optional" value="{{.Draft.Place.Get "google_place_id"}}"></label>
-          <label>Category<select name="category">
-            <option></option>
-            {{range categories}}<option {{if eq ($.Draft.Place.Get "category") .}}selected{{end}}>{{.}}</option>{{end}}
-          </select></label>
+  <form class="wide-ticket log-form order-pad console-pad" method="post" action="/visits" id="log-form" data-log-form>
+    <div class="banner"><h1>Log a Dine</h1><img class="mascot" src="/static/assets/menu/order.webp" alt=""></div>
+    <div class="order-columns">
+      <div class="visit-info">
+        <section class="place-finder" id="find-on-google">
+          <h2>The visit</h2>
+          <details{{if or .PlaceQuery .PlaceNear .MapsLink .PlaceStatus}} open{{end}}>
+            <summary>Find on Google</summary>
+            {{if .PlacesConfigured}}
+            <div class="place-finder-form" data-log-lookup-row><input form="log-form" data-log-lookup-field name="place_q" type="search" value="{{.PlaceQuery}}" placeholder="Restaurant name" aria-label="Restaurant name to find on Google"><input form="log-form" data-log-lookup-field name="place_near" type="search" value="{{.PlaceNear}}" placeholder="Near: city or neighborhood" aria-label="City, neighborhood or address to search near"><button class="secondary-button" form="log-form" type="submit" formaction="/log/lookup" formnovalidate name="lookup" value="search" data-log-lookup>Search Google</button></div>
+            <div class="place-finder-form" data-log-lookup-row><input form="log-form" data-log-lookup-field name="maps_url" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" value="{{.MapsLink}}" placeholder="Or paste a Google Maps link" aria-label="Google Maps link"><button class="secondary-button" form="log-form" type="submit" formaction="/log/lookup" formnovalidate name="lookup" value="link" data-log-lookup>Use link</button></div>
+            {{if .PlaceStatus}}<p class="empty" role="status">{{.PlaceStatus}}</p>{{end}}
+            {{if .Places}}<div class="restaurant-list places-list">{{range .Places}}<article class="restaurant-row place-row"><div><strong>{{.DisplayName.Text}}</strong></div><span>{{.Address}}</span><span>{{if price .PriceLevel}}{{dollars (price .PriceLevel)}}{{else}}Price not listed{{end}}</span><button class="small-cta" type="submit" form="log-form" formaction="{{logUsePlacePath .}}" formnovalidate data-log-lookup>Use this place</button></article>{{end}}</div>{{end}}
+            {{else}}<p class="empty">Google Places is not configured for this environment, so Google places cannot be searched.</p>{{end}}
+          </details>
+        </section>
+        {{if .Draft.Place.Get "google_place_id"}}<p class="place-source">Google place loaded: {{.Draft.Place.Get "restaurant_name"}}</p>{{end}}
+        {{with .WantToTryItem}}<p class="place-source">From Want to Try · {{wantToTryIdea .SuggestedBy}}</p><input type="hidden" name="want_to_try" value="{{.ID}}">{{end}}
+        <div class="console-grid">
+          <section class="form-section restaurant-console">
+            <input type="hidden" name="restaurant_id" value="{{.Draft.Place.Get "restaurant_id"}}"{{if .WantToTryItem}} data-prefill-id="{{.Draft.Place.Get "restaurant_id"}}"{{end}}>
+            <input type="hidden" name="city" value="{{.Draft.Place.Get "city"}}">
+            <input type="hidden" name="latitude" value="{{.Draft.Place.Get "latitude"}}">
+            <input type="hidden" name="longitude" value="{{.Draft.Place.Get "longitude"}}">
+            <input type="hidden" name="phone" value="{{.Draft.Place.Get "phone"}}">
+            <input type="hidden" name="website" value="{{.Draft.Place.Get "website"}}">
+            <input type="hidden" name="google_rating" value="{{.Draft.Place.Get "google_rating"}}">
+            <input type="hidden" name="google_price_level" value="{{.Draft.Place.Get "google_price_level"}}">
+            <div class="form-grid restaurant-grid">
+              <label>Restaurant
+                <input name="restaurant_name" list="restaurant-options" placeholder="Search or add restaurant" value="{{.Draft.Place.Get "restaurant_name"}}" required>
+                <datalist id="restaurant-options">
+                  {{range .Restaurants}}
+                    <option value="{{.Name}}" data-restaurant-id="{{.ID}}" data-address="{{str .Address}}" data-city="{{str .City}}" data-google-place-id="{{str .GooglePlaceID}}" data-category="{{str .Category}}">{{str .Address}}</option>
+                  {{end}}
+                </datalist>
+              </label>
+              <details class="restaurant-details"{{if .Draft.Place.Get "address"}} open{{end}}>
+                <summary>Restaurant details <span data-category-label></span></summary>
+                <label>Address<input name="address" placeholder="Optional" value="{{.Draft.Place.Get "address"}}"></label>
+                <label>Google Place ID<input name="google_place_id" placeholder="Optional" value="{{.Draft.Place.Get "google_place_id"}}"></label>
+                <label>Category<select name="category">
+                  <option></option>
+                  {{range categories}}<option {{if eq ($.Draft.Place.Get "category") .}}selected{{end}}>{{.}}</option>{{end}}
+                </select></label>
+                <label class="inline-check"><input type="checkbox" name="is_chain" value="true" {{if .Draft.IsChain}}checked{{end}}> Mark new restaurant as chain</label>
+              </details>
+            </div>
+          </section>
+          <section class="form-section visit-console">
+            <div class="form-grid visit-form-grid">
+              <label>Date &amp; time<input type="datetime-local" name="visited_at" value="{{.Draft.VisitedAt}}" required></label>
+              <label>Price<select name="price_level"><option value="1" {{if eq .Draft.PriceLevel 1}}selected{{end}}>$</option><option value="2" {{if or (eq .Draft.PriceLevel 0) (eq .Draft.PriceLevel 2)}}selected{{end}}>$$</option><option value="3" {{if eq .Draft.PriceLevel 3}}selected{{end}}>$$$</option><option value="4" {{if eq .Draft.PriceLevel 4}}selected{{end}}>$$$$</option></select></label>
+            </div>
+          </section>
         </div>
-      </section>
-      <section class="form-section visit-console">
-        <div class="form-grid visit-form-grid">
-          <label>Date and time<input type="datetime-local" name="visited_at" value="{{.Draft.VisitedAt}}" required></label>
-          <label>Price Level<select name="price_level"><option value="1" {{if eq .Draft.PriceLevel 1}}selected{{end}}>$</option><option value="2" {{if or (eq .Draft.PriceLevel 0) (eq .Draft.PriceLevel 2)}}selected{{end}}>$$</option><option value="3" {{if eq .Draft.PriceLevel 3}}selected{{end}}>$$$</option><option value="4" {{if eq .Draft.PriceLevel 4}}selected{{end}}>$$$$</option></select></label>
-        </div>
-      </section>
+        {{template "visit-options" .}}
+      </div>
+      <div class="report">{{template "visit-fields" .}}</div>
     </div>
-    {{template "visit-fields" .}}
-    <div class="form-actions console-actions"><label class="inline-check"><input type="checkbox" name="is_chain" value="true" {{if .Draft.IsChain}}checked{{end}}> Mark new restaurant as chain</label><button class="primary-button" data-log-submit>Save Dine</button></div>
+    <div class="form-actions console-actions">
+      <a href="/dines">Cancel</a>
+      <button class="primary-button" data-log-submit>Save Dine</button>
+    </div>
   </form>
 </main>
 {{template "bottom" .}}
 {{end}}
-
