@@ -348,6 +348,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--teal); width: 18px
 }
 .recent { padding-block: 1.5%; }
 .recent h2 { font-size: clamp(36px, 5vw, 72px); }
+.recent .quick-search { min-width: min(100%, 13em); }
 .recent-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 1.25em; }
 .recent-dine { padding-inline: 4.5%; }
 .recent-link {
