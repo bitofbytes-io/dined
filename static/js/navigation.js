@@ -15,3 +15,12 @@ document.addEventListener("click", (event) => {
 document.addEventListener("focusin", (event) => {
   if (!event.target.closest(".nav-menu")) closeMenu(false);
 });
+
+// Boost swaps the body but keeps the old head, even across a deploy.
+document.addEventListener("htmx:afterSwap", () => {
+  const href = document.querySelector(".app-shell")?.dataset.stylesheet;
+  const stylesheet = document.querySelector('link[rel="stylesheet"]');
+  if (href && stylesheet && stylesheet.getAttribute("href") !== href) {
+    stylesheet.href = href;
+  }
+});
