@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -165,7 +166,7 @@ func TestRouterEditVisitChangesPicker(t *testing.T) {
 		form := testutil.Form(t, page, action)
 		testutil.CheckFields(t, form, map[string]string{"picker_id": value})
 		for n := range form.Descendants() {
-			if n.Data == "summary" && testutil.Attr(n.Parent, "class") == "picker-menu" {
+			if n.Data == "summary" && slices.Contains(strings.Fields(testutil.Attr(n.Parent, "class")), "picker-menu") {
 				if got := testutil.Text(n); got != name {
 					t.Errorf("picker summary = %q, want %q", got, name)
 				}
