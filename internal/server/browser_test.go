@@ -232,3 +232,42 @@ func TestLogRestoredAddressKeepsSelectedPlace(t *testing.T) {
 		t.Fatalf("wrong saved visit: %v, %v", visits, err)
 	}
 }
+
+func TestDeleteWaitsForConfirmationHandler(t *testing.T) {
+	router, token := newAuthenticatedTestRouter(t, repository.NewMemoryStore())
+	var missingModule atomic.Bool
+	missingModule.Store(true)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/static/js/navigation.js" && missingModule.Load() {
+			http.NotFound(w, r)
+			return
+		}
+		router.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	browser := newBrowser(t, 20*time.Second)
+	var disabled bool
+	if err := chromedp.Do(browser,
+		openSignedIn(server.URL, token, "/dines"),
+		chromedp.WaitVisible(css("[data-delete-form] button")),
+		evalInto("document.querySelector('[data-delete-form] button').disabled", &disabled),
+	); err != nil {
+		t.Fatal(err)
+	}
+	if !disabled {
+		t.Fatal("delete can submit without the confirmation handler")
+	}
+
+	// A coherent page load followed by a boosted navigation restores confirmation.
+	missingModule.Store(false)
+	if err := chromedp.Do(browser,
+		chromedp.EmulateViewport(1280, 800),
+		chromedp.Navigate(server.URL+"/"),
+		chromedp.Click(css(`.primary-nav a[href="/dines"]`)),
+		chromedp.Click(css("[data-delete-form] button:enabled")),
+		chromedp.WaitVisible(css("#delete-dine-modal[open]")),
+		chromedp.Click(css("#delete-dine-cancel-button")),
+	); err != nil {
+		t.Fatal(err)
+	}
+}

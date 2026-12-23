@@ -27,7 +27,7 @@
                     data-delete-confirm="Remove" data-delete-form>
                 <input type="hidden" name="q" value="{{$.Query}}">
                 <input type="hidden" name="near" value="{{$.LocationQuery}}">
-                <button class="danger history-remove-button" type="submit" aria-label="Remove {{.Restaurant.Name}} from saved spots">Remove</button>
+                <button class="danger history-remove-button" disabled data-delete-trigger type="submit" aria-label="Remove {{.Restaurant.Name}} from saved spots">Remove</button>
               </form>
             {{end}}
           </article>

@@ -62,3 +62,14 @@ document.addEventListener("click", function (event) {
 document.addEventListener("close", function (event) {
   if (event.target.id === "delete-dine-modal") pendingDeleteForm = null;
 }, true);
+
+// A missing module can prevent app.js from running during a rollout. Only
+// enable the destructive controls once the confirmation listeners are bound.
+function enableDeleteTriggers() {
+  document.querySelectorAll("[data-delete-form] [data-delete-trigger]").forEach((button) => {
+    button.disabled = false;
+  });
+}
+
+document.addEventListener("htmx:load", enableDeleteTriggers);
+enableDeleteTriggers();
