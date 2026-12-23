@@ -38,8 +38,8 @@ func (h *Handler) Trophy(w http.ResponseWriter, r *http.Request) {
 		h.error(w, "visited restaurant map points", err)
 		return
 	}
-	data := ui.PageData{
-		Title:           "Trophy Case",
+	data := ui.TrophyData{
+		LayoutData:      h.layout(r, "Trophy Case"),
 		Stats:           stats,
 		TrophyMapPoints: trophyMapVisiblePoints(mapPoints),
 		TrophyMapLabels: trophyMapLabels(mapPoints),
@@ -53,7 +53,7 @@ func (h *Handler) Trophy(w http.ResponseWriter, r *http.Request) {
 	default:
 		data.TrophyMapReady = true
 	}
-	h.render(w, "trophy", r, data)
+	h.render(w, "trophy", data)
 }
 
 func (h *Handler) TrophyMap(w http.ResponseWriter, r *http.Request) {

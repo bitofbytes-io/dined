@@ -14,7 +14,7 @@ import (
 
 func TestRenderDefaultsNowLocalToEasternTime(t *testing.T) {
 	before := apptime.FormatDatetimeLocal(time.Now())
-	rendered := renderPage(t, "log", PageData{})
+	rendered := renderPage(t, "log", LogData{VisitFields: VisitFields{Draft: NewVisitForm()}})
 	after := apptime.FormatDatetimeLocal(time.Now())
 
 	if !strings.Contains(rendered, `value="`+before+`"`) && !strings.Contains(rendered, `value="`+after+`"`) {
@@ -26,13 +26,13 @@ func TestRenderDefaultsNowLocalToEasternTime(t *testing.T) {
 }
 
 func TestRenderLogCarriesGoogleMetadataPrefill(t *testing.T) {
-	rendered := renderPage(t, "log", PageData{
+	rendered := renderPage(t, "log", LogData{VisitFields: VisitFields{
 		Draft: VisitForm{Place: url.Values{
 			"phone": {"919-555-0100"}, "website": {"https://example.com"},
 			"google_rating": {"4.7"}, "google_price_level": {"3"},
 			"latitude": {"35.779600"}, "longitude": {"-78.638200"},
 		}},
-	})
+	}})
 	requireFragments(t, rendered,
 		`name="phone" value="919-555-0100"`,
 		`name="website" value="https://example.com"`,
@@ -44,17 +44,18 @@ func TestRenderLogCarriesGoogleMetadataPrefill(t *testing.T) {
 }
 
 func TestRenderLogIncludesMappedCategoryOptions(t *testing.T) {
-	requireFragments(t, renderPage(t, "log", PageData{}), ">Other</option>")
+	requireFragments(t, renderPage(t, "log", LogData{}), ">Other</option>")
 	for _, category := range places.Categories() {
 		t.Run(category, func(t *testing.T) {
-			rendered := renderPage(t, "log", PageData{Draft: VisitForm{Place: url.Values{"category": {category}}}})
+			draft := VisitForm{Place: url.Values{"category": {category}}}
+			rendered := renderPage(t, "log", LogData{VisitFields: VisitFields{Draft: draft}})
 			requireFragments(t, rendered, `<option selected>`+category+`</option>`)
 		})
 	}
 }
 
 func TestRenderLogShowsRatingRequirementWhenNoRating(t *testing.T) {
-	rendered := renderPage(t, "log", PageData{People: []model.Person{{ID: uuid.New(), Name: "Daniel"}}})
+	rendered := renderPage(t, "log", LogData{VisitFields: VisitFields{People: []model.Person{{ID: uuid.New(), Name: "Daniel"}}}})
 	requireFragments(t, rendered, "At least one rating is required before saving.")
 	if strings.Contains(rendered, `data-rating-message aria-live="polite" hidden`) {
 		t.Fatalf("rendered log hid rating requirement without a rating:\n%s", rendered)
@@ -62,9 +63,9 @@ func TestRenderLogShowsRatingRequirementWhenNoRating(t *testing.T) {
 }
 
 func TestRenderLogIncludesPhotoUploadAndPrefilledPhotos(t *testing.T) {
-	rendered := renderPage(t, "log", PageData{
+	rendered := renderPage(t, "log", LogData{VisitFields: VisitFields{
 		Draft: VisitForm{PhotoDataURIs: []string{testPhotoDataURI}},
-	})
+	}})
 	requireFragments(t, rendered,
 		`data-photo-uploader data-photo-limit="4" data-photo-max-bytes="512000"`,
 		`Food, fun, memories. Up to 4.`,

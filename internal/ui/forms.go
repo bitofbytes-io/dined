@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/bitofbytes-io/dined/internal/apptime"
 	"github.com/bitofbytes-io/dined/internal/model"
@@ -12,7 +13,6 @@ import (
 // VisitForm holds editable values. On a rejected POST, blanks, zero ratings
 // and removed photos must not fall back to the stored visit.
 type VisitForm struct {
-	Submitted     bool
 	Place         url.Values
 	IsChain       bool
 	VisitedAt     string
@@ -26,7 +26,11 @@ type VisitForm struct {
 	PhotoDataURIs []string
 }
 
-func visitForm(v *model.Visit) VisitForm {
+func NewVisitForm() VisitForm {
+	return VisitForm{PickerID: EverybodyPickerValue, VisitedAt: apptime.FormatDatetimeLocal(time.Now())}
+}
+
+func EditVisitForm(v *model.Visit) VisitForm {
 	d := VisitForm{
 		VisitedAt:  apptime.FormatDatetimeLocal(v.VisitedAt),
 		PickerID:   pickerValue(v.Picker),
@@ -67,7 +71,7 @@ func PlaceFields(values url.Values, trim bool) url.Values {
 
 // RestaurantFields keeps submitted blanks and unparsed values on an error.
 // Identity, Google linkage and the original closing date stay on Restaurant.
-func (p PageData) RestaurantFields() url.Values {
+func (p RestaurantEditData) RestaurantFields() url.Values {
 	if p.RestaurantDraft != nil {
 		return p.RestaurantDraft
 	}

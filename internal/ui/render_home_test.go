@@ -18,7 +18,7 @@ func TestRenderHomeHeroUsesArrowSignForBothAudiences(t *testing.T) {
 		{"logged in", true, `<a class="image-cta" href="/log"><img src="/static/assets/dined-log-arrow-generated.png" alt="Log a Dine"></a>`, `alt="Log In"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			rendered := renderPage(t, "home", PageData{Authenticated: tc.authenticated})
+			rendered := renderPage(t, "home", HomeData{LayoutData: LayoutData{Authenticated: tc.authenticated}})
 			requireFragments(t, rendered, tc.want)
 			if strings.Contains(rendered, "Next Up") {
 				t.Fatal("home still shows a picker turn")

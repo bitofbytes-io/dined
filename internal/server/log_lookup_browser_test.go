@@ -35,12 +35,14 @@ func logLookupBrowserWithResult(t *testing.T, result *places.Place) (context.Con
 		mux.Handle("/", router)
 		mux.HandleFunc("GET "+logPath, func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			if err := ui.Render(w, "log", ui.PageData{
-				Authenticated:    true,
-				People:           people,
-				PlacesConfigured: true,
-				PlaceQuery:       "ramen",
-				Places:           []places.Place{*result},
+			if err := ui.Render(w, "log", ui.LogData{
+				LayoutData:  ui.LayoutData{Authenticated: true},
+				VisitFields: ui.VisitFields{People: people, Draft: ui.NewVisitForm()},
+				PlaceLookup: ui.PlaceLookup{
+					PlacesConfigured: true,
+					PlaceQuery:       "ramen",
+					Places:           []places.Place{*result},
+				},
 			}); err != nil {
 				t.Error(err)
 			}

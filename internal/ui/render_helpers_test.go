@@ -11,7 +11,7 @@ import (
 
 var testPhotoDataURI = testutil.PhotoURI(1)
 
-func renderPage(t *testing.T, page string, data PageData) string {
+func renderPage(t *testing.T, page string, data any) string {
 	t.Helper()
 	var out strings.Builder
 	if err := Render(&out, page, data); err != nil {

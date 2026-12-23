@@ -28,24 +28,25 @@ func (h *Handler) WantToTry(w http.ResponseWriter, r *http.Request) {
 		h.error(w, "want to try notice", err)
 		return
 	}
-	h.renderWantToTry(w, r, http.StatusOK, ui.PageData{Notice: notice})
+	data := ui.WantToTryData{LayoutData: h.layout(r, "Want to Try")}
+	data.Notice = notice
+	h.renderWantToTry(w, r, http.StatusOK, data)
 }
 
 // renderWantToTry shows the list with whatever the caller put in data, such
 // as a notice or the error and pasted link of a failed lookup.
-func (h *Handler) renderWantToTry(w http.ResponseWriter, r *http.Request, status int, data ui.PageData) {
+func (h *Handler) renderWantToTry(w http.ResponseWriter, r *http.Request, status int, data ui.WantToTryData) {
 	items, err := h.store.WantToTry(r.Context())
 	if err != nil {
 		h.error(w, "want to try", err)
 		return
 	}
-	data.Title = "Want to Try"
 	data.WantToTryItems = items
 	if status != http.StatusOK {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(status)
 	}
-	h.render(w, "want-to-try", r, data)
+	h.render(w, "want-to-try", data)
 }
 
 // wantToTryNotice confirms the save or dine that led back to the list.
@@ -100,7 +101,7 @@ func (h *Handler) renderWantToTryForm(w http.ResponseWriter, r *http.Request, va
 		return
 	}
 	data.WantToTrySuggester = ui.EverybodyPickerValue
-	h.render(w, "want-to-try-new", r, data)
+	h.render(w, "want-to-try-new", data)
 }
 
 func (h *Handler) SaveWantToTry(w http.ResponseWriter, r *http.Request) {
@@ -174,7 +175,7 @@ func (h *Handler) wantToTrySaveError(w http.ResponseWriter, r *http.Request, sta
 	data.WantToTrySuggester = r.PostFormValue("suggested_by")
 	data.WantToTryNote = r.PostFormValue("note")
 	w.WriteHeader(status)
-	h.render(w, "want-to-try-new", r, data)
+	h.render(w, "want-to-try-new", data)
 }
 
 func (h *Handler) DeleteWantToTry(w http.ResponseWriter, r *http.Request) {
@@ -194,34 +195,33 @@ func (h *Handler) DeleteWantToTry(w http.ResponseWriter, r *http.Request) {
 // wantToTryFormData describes the restaurant a save form page names: a saved
 // restaurant by ID, or a place by name. It answers the request itself and
 // returns false when there is no such restaurant.
-func (h *Handler) wantToTryFormData(w http.ResponseWriter, r *http.Request, values url.Values) (ui.PageData, bool) {
+func (h *Handler) wantToTryFormData(w http.ResponseWriter, r *http.Request, values url.Values) (ui.WantToTryNewData, bool) {
 	form := ui.PlaceFields(values, true)
 	people, err := h.store.People(r.Context())
 	if err != nil {
 		h.error(w, "want to try people", err)
-		return ui.PageData{}, false
+		return ui.WantToTryNewData{}, false
 	}
-	data := ui.PageData{
+	data := ui.WantToTryNewData{
 		WantToTryName:      form.Get("restaurant_name"),
-		People:             people,
+		WantToTryFields:    ui.WantToTryFields{People: people, WantToTryForm: form},
 		WantToTryAddress:   form.Get("address"),
-		WantToTryForm:      form,
 		WantToTryCancelURL: localPath(values.Get("return_to"), "/want-to-try"),
 	}
 	if value := form.Get("restaurant_id"); value != "" {
 		id, err := uuid.Parse(value)
 		if err != nil {
 			http.Error(w, "Invalid restaurant ID", http.StatusBadRequest)
-			return ui.PageData{}, false
+			return ui.WantToTryNewData{}, false
 		}
 		restaurant, err := h.store.Restaurant(r.Context(), id)
 		if err != nil {
 			h.error(w, "want to try restaurant", err)
-			return ui.PageData{}, false
+			return ui.WantToTryNewData{}, false
 		}
 		if restaurant == nil {
 			http.NotFound(w, r)
-			return ui.PageData{}, false
+			return ui.WantToTryNewData{}, false
 		}
 		data.WantToTryName = restaurant.Name
 		data.WantToTryAddress = model.ValueOrEmpty(restaurant.Address)
@@ -229,9 +229,9 @@ func (h *Handler) wantToTryFormData(w http.ResponseWriter, r *http.Request, valu
 	}
 	if data.WantToTryName == "" {
 		http.Error(w, "restaurant is required", http.StatusBadRequest)
-		return ui.PageData{}, false
+		return ui.WantToTryNewData{}, false
 	}
-	data.Title = "Add " + data.WantToTryName + " to Want to Try"
+	data.LayoutData = h.layout(r, "Add "+data.WantToTryName+" to Want to Try")
 	return data, true
 }
 
@@ -264,21 +264,22 @@ func wantToTryInput(form url.Values) (model.WantToTryInput, error) {
 	return input, nil
 }
 
-// addWantToTrySheet marks which places on the page are already on the Want
+// wantToTrySheet marks which places on the page are already on the Want
 // to Try list and adds the save sheet. A failed lookup only leaves every
 // place offering "+ Want to Try", which saves without harm.
-func (h *Handler) addWantToTrySheet(r *http.Request, data *ui.PageData) {
-	if data.People == nil {
-		people, err := h.store.People(r.Context())
-		if err != nil {
-			slog.Warn("want to try people", "error", err)
-		}
-		data.People = people
+func (h *Handler) wantToTrySheet(r *http.Request) *ui.WantToTrySheetData {
+	people, err := h.store.People(r.Context())
+	if err != nil {
+		slog.Warn("want to try people", "error", err)
+	}
+	data := &ui.WantToTrySheetData{
+		RequestURI:      r.URL.RequestURI(),
+		WantToTryFields: ui.WantToTryFields{People: people},
 	}
 	items, err := h.store.WantToTry(r.Context())
 	if err != nil {
 		slog.Warn("want to try keys", "error", err)
-		return
+		return data
 	}
 	data.WantToTryKeys = make(map[string]bool, 2*len(items))
 	for _, item := range items {
@@ -287,6 +288,7 @@ func (h *Handler) addWantToTrySheet(r *http.Request, data *ui.PageData) {
 			data.WantToTryKeys[placeID] = true
 		}
 	}
+	return data
 }
 
 // wantToTryCount counts the open Want to Try items for the home teaser,
@@ -302,7 +304,7 @@ func (h *Handler) wantToTryCount(r *http.Request) int {
 
 // addWantToTryLogPrefill fills a log form from the open Want to Try item it
 // was opened for: the restaurant, and Picked by set to whoever suggested it.
-func (h *Handler) addWantToTryLogPrefill(r *http.Request, data *ui.PageData) error {
+func (h *Handler) addWantToTryLogPrefill(r *http.Request, data *ui.LogData) error {
 	id, err := uuid.Parse(strings.TrimSpace(r.FormValue("want_to_try")))
 	if err != nil {
 		return nil

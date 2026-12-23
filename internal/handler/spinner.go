@@ -65,7 +65,7 @@ func (h *Handler) Spinner(w http.ResponseWriter, r *http.Request) {
 		}
 		spin.Turn = whoseTurn(counts)
 	}
-	h.render(w, "spinner", r, ui.PageData{Title: "Where should we eat?", Spin: &spin})
+	h.render(w, "spinner", ui.SpinnerData{LayoutData: h.layout(r, "Where should we eat?"), Spin: &spin})
 }
 
 // spinChoices merges the open Want to Try items and the rested favorites into

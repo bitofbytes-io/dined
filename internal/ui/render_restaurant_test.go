@@ -13,8 +13,8 @@ func TestRenderRestaurantIsReadOnlyForAuthenticatedUsers(t *testing.T) {
 	restaurantID := uuid.New()
 	visitID := uuid.New()
 	placeID := "place-1"
-	rendered := renderPage(t, "restaurant", PageData{
-		Authenticated:  true,
+	rendered := renderPage(t, "restaurant", RestaurantData{
+		LayoutData:     LayoutData{Authenticated: true},
 		ReadOnlyVisits: true,
 		Restaurant: &model.Restaurant{
 			ID:            restaurantID,
@@ -61,7 +61,7 @@ func TestRenderRestaurantEditPrefillsOverrideFields(t *testing.T) {
 	price := 2
 	placeID := "place-1"
 	returnVisitID := uuid.New().String()
-	rendered := renderPage(t, "restaurant-edit", PageData{
+	rendered := renderPage(t, "restaurant-edit", RestaurantEditData{
 		ReturnVisitID: returnVisitID,
 		Restaurant: &model.Restaurant{
 			ID:               restaurantID,

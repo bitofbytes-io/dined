@@ -22,12 +22,6 @@ type WantToTryLink struct {
 	URL string
 }
 
-// OnWantToTry reports whether the place or restaurant with this key (a Google
-// place ID or a restaurant ID) is on the Want to Try list.
-func (d PageData) OnWantToTry(key string) bool {
-	return d.WantToTryKeys[key]
-}
-
 func wantToTryFuncs() template.FuncMap {
 	return template.FuncMap{
 		"wantToTryPlaceLink":      wantToTryPlaceLink,
@@ -45,7 +39,7 @@ func wantToTryFuncs() template.FuncMap {
 
 // wantToTryPlaceLink links a Google place to the Want to Try save form with
 // the same details a "Log this dine" link carries.
-func wantToTryPlaceLink(data PageData, place places.Place) WantToTryLink {
+func wantToTryPlaceLink(data *WantToTrySheetData, place places.Place) WantToTryLink {
 	values := WantToTryPlaceValues(place)
 	return wantToTryLink(data, place.ID, place.DisplayName.Text, place.Address, values)
 }
@@ -78,18 +72,18 @@ func WantToTryPlaceValues(place places.Place) url.Values {
 }
 
 // wantToTryRestaurantLink links a saved restaurant to the Want to Try save form.
-func wantToTryRestaurantLink(data PageData, restaurant model.Restaurant) WantToTryLink {
+func wantToTryRestaurantLink(data *WantToTrySheetData, restaurant model.Restaurant) WantToTryLink {
 	values := url.Values{}
 	values.Set("restaurant_id", restaurant.ID.String())
 	return wantToTryLink(data, restaurant.ID.String(), restaurant.Name, model.ValueOrEmpty(restaurant.Address), values)
 }
 
-func wantToTryLink(data PageData, key, name, address string, values url.Values) WantToTryLink {
-	if data.RequestURI != "" {
+func wantToTryLink(data *WantToTrySheetData, key, name, address string, values url.Values) WantToTryLink {
+	if data != nil && data.RequestURI != "" {
 		values.Set("return_to", data.RequestURI)
 	}
 	return WantToTryLink{
-		On:      data.OnWantToTry(key),
+		On:      data != nil && data.WantToTryKeys[key],
 		Name:    name,
 		Address: address,
 		URL:     "/want-to-try/new?" + values.Encode(),

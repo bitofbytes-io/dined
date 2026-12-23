@@ -63,12 +63,12 @@ func TestRenderUsesVersionedStylesheetAndScript(t *testing.T) {
 	}
 	loadTestAssetVersions(t, dir)
 
-	rendered := renderPage(t, "login", PageData{})
+	rendered := renderPage(t, "login", LoginData{})
 	requireFragments(t, rendered, `href="/static/styles.css?v=`, `src="/static/htmx.min.js?v=`)
 }
 
 func TestRenderLoginOAuthLinkOptsOutOfBoost(t *testing.T) {
-	rendered := renderPage(t, "login", PageData{})
+	rendered := renderPage(t, "login", LoginData{})
 	requireFragments(t, rendered, `href="/api/auth/google" hx-boost="false"`)
 }
 

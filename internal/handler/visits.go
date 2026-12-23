@@ -22,7 +22,11 @@ func (h *Handler) Home(w http.ResponseWriter, r *http.Request) {
 		h.error(w, "home visits", err)
 		return
 	}
-	h.render(w, "home", r, ui.PageData{Visits: visits, WantToTryCount: h.wantToTryCount(r)})
+	h.render(w, "home", ui.HomeData{
+		LayoutData:     h.layout(r, ""),
+		Visits:         visits,
+		WantToTryCount: h.wantToTryCount(r),
+	})
 }
 
 const (
@@ -84,9 +88,11 @@ func (h *Handler) Dines(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	data := ui.PageData{Title: "All Dines", Visits: visits}
-	data.DinesFilter = choices.view(params, matched, total, page, pages)
-	h.render(w, "dines", r, data)
+	h.render(w, "dines", ui.DinesData{
+		LayoutData:  h.layout(r, "All Dines"),
+		Visits:      visits,
+		DinesFilter: choices.view(params, matched, total, page, pages),
+	})
 }
 
 // dinesVisitURL links to the /dines page that lists the visit, anchored to its card.
@@ -120,12 +126,12 @@ func (h *Handler) LogPage(w http.ResponseWriter, r *http.Request) {
 		h.error(w, "log page", err)
 		return
 	}
-	h.render(w, "log", r, data)
+	h.render(w, "log", data)
 }
 
 // overlayLogPlace puts a Google place's values (see ui.LogPlaceValues) in the
 // restaurant fields of a log form.
-func overlayLogPlace(data *ui.PageData, values url.Values) {
+func overlayLogPlace(data *ui.LogData, values url.Values) {
 	data.Draft.Place = ui.PlaceFields(values, false)
 	data.Draft.PriceLevel, _ = strconv.Atoi(values.Get("price_level"))
 }
@@ -144,7 +150,7 @@ func (h *Handler) LogLookup(w http.ResponseWriter, r *http.Request) {
 		h.error(w, "log lookup", err)
 		return
 	}
-	overlayVisitPostForm(&data, r)
+	data.Draft = visitPostForm(r)
 	chosen := r.URL.Query()
 	switch {
 	case chosen.Get("google_place_id") != "":
@@ -156,12 +162,12 @@ func (h *Handler) LogLookup(w http.ResponseWriter, r *http.Request) {
 	case data.PlacesConfigured:
 		h.addLogLookup(&data, r, search)
 	}
-	h.render(w, "log", r, data)
+	h.render(w, "log", data)
 }
 
 // addLogLookup runs a submitted lookup. A pasted link that resolves fills the
 // restaurant fields at once; anything else lists the places found.
-func (h *Handler) addLogLookup(data *ui.PageData, r *http.Request, search placeSearch) {
+func (h *Handler) addLogLookup(data *ui.LogData, r *http.Request, search placeSearch) {
 	if !search.Submitted() {
 		return
 	}
@@ -237,7 +243,7 @@ func (h *Handler) EditVisitPage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	h.render(w, "visit-edit", r, data)
+	h.render(w, "visit-edit", data)
 }
 
 func (h *Handler) UpdateVisit(w http.ResponseWriter, r *http.Request) {
@@ -294,26 +300,24 @@ func (h *Handler) DeleteVisit(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/dines", http.StatusSeeOther)
 }
 
-func (h *Handler) logData(r *http.Request) (ui.PageData, error) {
+func (h *Handler) logData(r *http.Request) (ui.LogData, error) {
 	people, err := h.store.People(r.Context())
 	if err != nil {
-		return ui.PageData{}, err
+		return ui.LogData{}, err
 	}
 	tags, err := h.store.Tags(r.Context())
 	if err != nil {
-		return ui.PageData{}, err
+		return ui.LogData{}, err
 	}
 	restaurants, err := h.store.Restaurants(r.Context(), "")
 	if err != nil {
-		return ui.PageData{}, err
+		return ui.LogData{}, err
 	}
-	data := ui.PageData{
-		Title:            "Log a Dine",
-		People:           people,
-		Tags:             tags,
-		Restaurants:      restaurants,
-		Draft:            ui.VisitForm{PickerID: ui.EverybodyPickerValue},
-		PlacesConfigured: h.placesConfigured(),
+	data := ui.LogData{
+		LayoutData:  h.layout(r, "Log a Dine"),
+		PlaceLookup: ui.PlaceLookup{PlacesConfigured: h.placesConfigured()},
+		VisitFields: ui.VisitFields{People: people, Tags: tags, Draft: ui.NewVisitForm()},
+		Restaurants: restaurants,
 	}
 	overlayLogPlace(&data, r.URL.Query())
 	return data, h.addWantToTryLogPrefill(r, &data)
@@ -348,14 +352,13 @@ func (h *Handler) renderLogError(w http.ResponseWriter, r *http.Request, message
 		h.error(w, "log error data", err)
 		return
 	}
-	overlayVisitPostForm(&data, r)
+	data.Draft = visitPostForm(r)
 	data.Error = message
-	h.render(w, "log", r, data)
+	h.render(w, "log", data)
 }
 
-func overlayVisitPostForm(data *ui.PageData, r *http.Request) {
+func visitPostForm(r *http.Request) ui.VisitForm {
 	draft := ui.VisitForm{
-		Submitted:     true,
 		Place:         ui.PlaceFields(r.Form, false),
 		VisitedAt:     r.FormValue("visited_at"),
 		PickerID:      r.FormValue("picker_id"),
@@ -378,26 +381,30 @@ func overlayVisitPostForm(data *ui.PageData, r *http.Request) {
 	for _, tagID := range r.PostForm["tag_id"] {
 		draft.TagIDs[tagID] = true
 	}
-	data.Draft = draft
+	return draft
 }
 
-func (h *Handler) visitEditData(r *http.Request, id uuid.UUID) (ui.PageData, error) {
+func (h *Handler) visitEditData(r *http.Request, id uuid.UUID) (ui.VisitEditData, error) {
 	visit, err := h.store.Visit(r.Context(), id)
 	if err != nil {
-		return ui.PageData{}, err
+		return ui.VisitEditData{}, err
 	}
 	if visit == nil {
-		return ui.PageData{}, nil
+		return ui.VisitEditData{}, nil
 	}
 	people, err := h.store.People(r.Context())
 	if err != nil {
-		return ui.PageData{}, err
+		return ui.VisitEditData{}, err
 	}
 	tags, err := h.store.Tags(r.Context())
 	if err != nil {
-		return ui.PageData{}, err
+		return ui.VisitEditData{}, err
 	}
-	return ui.PageData{Title: "Edit Dine", Visit: visit, People: people, Tags: tags, DinesURL: h.dinesVisitURL(r, id)}, nil
+	return ui.VisitEditData{
+		LayoutData:  h.layout(r, "Edit Dine"),
+		VisitFields: ui.VisitFields{Visit: visit, People: people, Tags: tags, Draft: ui.EditVisitForm(visit)},
+		DinesURL:    h.dinesVisitURL(r, id),
+	}, nil
 }
 
 func (h *Handler) renderVisitEditError(w http.ResponseWriter, r *http.Request, id uuid.UUID, message string) {
@@ -412,12 +419,12 @@ func (h *Handler) renderVisitEditError(w http.ResponseWriter, r *http.Request, i
 	}
 	overlayVisitEditPostForm(&data, r)
 	data.Error = message
-	h.render(w, "visit-edit", r, data)
+	h.render(w, "visit-edit", data)
 }
 
 // overlayVisitEditPostForm keeps the user's submitted edits, including photo changes, after a failed save.
-func overlayVisitEditPostForm(data *ui.PageData, r *http.Request) {
-	overlayVisitPostForm(data, r)
+func overlayVisitEditPostForm(data *ui.VisitEditData, r *http.Request) {
+	data.Draft = visitPostForm(r)
 
 	existing := map[string]model.VisitPhoto{}
 	for _, photo := range data.Visit.Photos {
