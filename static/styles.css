@@ -488,7 +488,9 @@ dt { color: var(--teal); font: italic 800 1.1em var(--sign); text-transform: upp
 .restaurant-details summary { padding: .44em 0; font-size: 1em; }
 .restaurant-details label { margin-bottom: .6em; font-size: .98em; }
 [data-category-label] { float: right; color: var(--teal); }
-.visit-form-grid { display: grid; grid-template-columns: 1fr 24%; gap: 12px; margin-top: .75em; }
+.visit-form-grid { display: grid; grid-template-columns: minmax(0,1fr) 24%; align-items: end; gap: 12px; margin-top: .75em; }
+.visit-form-grid label { grid-template-columns: minmax(0,1fr); }
+.visit-form-grid :is(input, select) { max-width: 100%; height: max(46px, 2.4em); }
 .restaurant-edit-grid, .dines-filter-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .restaurant-edit-grid { padding: 1.2em 0; }
 .order-page .console-actions {
@@ -889,9 +891,12 @@ dialog h2 { font-size: clamp(26px, 3.5vw, 38px); }
 @media (max-width: 490px) {
   .recent .section-head { flex-wrap: wrap; gap: 10px; }
   .recent .quick-search { flex-basis: 100%; max-width: none; }
-  .visit-form-grid { grid-template-columns: minmax(0,1fr) 82px; gap: 8px; }
-  input[type=datetime-local], .visit-form-grid select { padding-inline: .35em; }
+  /* Give Safari's localized date and time control the full row. */
+  .visit-form-grid { grid-template-columns: minmax(0,1fr); gap: 8px; }
+  .visit-form-grid :is(input, select) { padding-inline: .35em; }
   .score-console { gap: 6px; }
+  /* WebKit can retain the legend's previous width after a resize. */
+  .score-console legend { max-width: calc(100vw - 2 * var(--gap)); }
   .rating-card { font-size: 17px; }
   .awards { grid-template-columns: minmax(0,1fr); gap: 14px; padding-block: 14px; }
   .awards .record { flex-direction: row; align-items: center; gap: 20px; padding: 0; border: none; }
@@ -912,7 +917,6 @@ dialog h2 { font-size: clamp(26px, 3.5vw, 38px); }
   .brand { width: 105px; }
   .topbar { gap: 7px; }
   .dines-filter-button::before { display: none; }
-  .visit-form-grid { grid-template-columns: 1fr; }
   .visit-card .visit-actions { grid-row: auto; }
   .visit-card:has(.visit-actions) .ratings { padding-right: 0; }
   .visit-card:has(.visit-actions) .ratings .avatar-face { width: 9vw; }
