@@ -737,6 +737,16 @@ dialog h2 { font-size: clamp(26px, 3.5vw, 38px); }
   transform: translate(-50%, -100%);
 }
 
+@media (scripting: none) {
+  .dines-filter-button, .dines-filter-close { display: none; }
+  .dines-filter-dialog {
+    display: block;
+    position: static;
+    width: auto;
+    max-height: none;
+    margin: 1em var(--gap);
+  }
+}
 
 .is-picked { background: #ffde255e; }
 @media (max-width: 1050px) {

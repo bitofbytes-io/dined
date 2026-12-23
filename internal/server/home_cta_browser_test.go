@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"net/http/httptest"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"github.com/bitofbytes-io/dined/internal/model"
 	"github.com/bitofbytes-io/dined/internal/repository"
 	"github.com/bitofbytes-io/dined/internal/testutil"
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
@@ -286,5 +288,28 @@ func TestMobileMenuAndPicker(t *testing.T) {
         })()`),
 	); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestDinesFiltersWithoutJavaScript(t *testing.T) {
+	router, _ := newAuthenticatedTestRouter(t, repository.NewMemoryStore())
+	server := httptest.NewServer(router)
+	t.Cleanup(server.Close)
+	browser := newBrowser(t, 15*time.Second)
+	var visible bool
+	if err := chromedp.Do(browser, chromedp.EmulateViewport(390, 844),
+		chromedp.Func(func(ctx context.Context, target *chromedp.Target) error {
+			_, err := cdp.Call(ctx, target, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
+			return err
+		}),
+		chromedp.Navigate(server.URL+"/dines"),
+		evalInto(`document.querySelector("[data-dines-filter-form] select").getClientRects().length > 0 &&
+            !document.querySelector("[data-dines-filter-open]").getClientRects().length &&
+            document.documentElement.scrollWidth <= innerWidth`, &visible),
+	); err != nil {
+		t.Fatal(err)
+	}
+	if !visible {
+		t.Error("expected inline Dines filters in place of the dialog button without JavaScript")
 	}
 }
