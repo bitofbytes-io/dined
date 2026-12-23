@@ -17,7 +17,7 @@ func TestRenderHomeActions(t *testing.T) {
 		want, other   string
 	}{
 		{"logged out", false, `href="/api/auth/google" hx-boost="false">Log In`, `href="/log"`},
-		{"logged in", true, `href="/log"`, `>Log In</a>`},
+		{"logged in", true, `href="/log">Log a Dine</a>`, `>Log In</a>`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rendered := renderPage(t, "home", HomeData{LayoutData: LayoutData{Authenticated: tc.authenticated}, Turn: &model.Person{Name: "Aiden"}})

@@ -174,7 +174,8 @@ input[type=checkbox], input[type=radio] { accent-color: var(--teal); width: 18px
   z-index: 5;
   display: flex;
   align-items: center;
-  gap: clamp(14px, 2.4vw, 36px);
+  justify-content: flex-end;
+  gap: min(5vw, 72px);
   padding: 0 2% 0 22%;
   min-height: clamp(64px, 6.4vw, 92px);
 }
@@ -186,11 +187,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--teal); width: 18px
 }
 .brand img { width: 100%; }
 .primary-nav {
-  flex: 1;
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 12px;
+  gap: inherit;
 }
 .primary-nav a, .nav-menu a, .link-button {
   position: relative;
@@ -209,7 +208,6 @@ input[type=checkbox], input[type=radio] { accent-color: var(--teal); width: 18px
   pointer-events: none;
 }
 .header-action { font-size: clamp(21px, 2.1vw, 31px); padding: .27em .64em; }
-.header-action span { font: 800 1.2em/.9 var(--sign); }
 .nav-menu { position: relative; }
 .nav-menu summary, .picker-menu summary { list-style: none; }
 .nav-menu summary::-webkit-details-marker, .picker-menu summary::-webkit-details-marker { display: none; }
@@ -717,7 +715,7 @@ dialog h2 { font-size: clamp(26px, 3.5vw, 38px); }
 .trophy-map-label {
   position: absolute;
   left: clamp(3.5rem, var(--map-label-left), calc(100% - 3.5rem));
-  top: calc(var(--map-label-top) - 9.5%);
+  top: max(2em, calc(var(--map-label-top) - 9.5%));
   max-width: 7rem;
   padding: .12em .36em;
   overflow: hidden;
@@ -753,7 +751,7 @@ dialog h2 { font-size: clamp(26px, 3.5vw, 38px); }
 }
 @media (max-width: 860px) {
   .primary-nav { display: none; }
-  .topbar { justify-content: end; padding-left: 0; }
+  .topbar { gap: 2.4vw; padding-left: 0; }
   .brand { width: 145px; }
   .banner { padding-left: 20%; }
   .banner::before { display: none; }

@@ -33,7 +33,7 @@
     <header class="topbar">
       <a class="brand" href="/" aria-label="Dined home"><img src="/static/assets/dined.svg" alt="Dined" width="400" height="253"></a>
       <nav class="primary-nav" aria-label="Primary">{{template "destinations" .}}</nav>
-      {{if .Authenticated}}<a class="header-action" href="/log"><span aria-hidden="true">+</span> Log a Dine</a>{{else}}<a class="header-action" href="{{if eq .Path "/login"}}{{.GoogleLoginPath}}{{else}}/api/auth/google{{end}}" hx-boost="false">Log In</a>{{end}}
+      {{if .Authenticated}}<a class="header-action" href="/log">Log a Dine</a>{{else}}<a class="header-action" href="{{if eq .Path "/login"}}{{.GoogleLoginPath}}{{else}}/api/auth/google{{end}}" hx-boost="false">Log In</a>{{end}}
       <details class="nav-menu{{if not .Authenticated}} guest-menu{{end}}">
         <summary aria-label="Menu"><span></span></summary>
         <nav aria-label="Menu">

@@ -21,8 +21,10 @@ type trophyMapCacheEntry struct {
 
 const (
 	trophyMapCacheTTL = 5 * time.Minute
-	trophyMapPaddingX = 58.0
-	trophyMapPaddingY = 74.0
+	// Pins are anchored at their tips and extend about 37 logical pixels
+	// upward. Reserve a small gutter around them before scale=2 rendering.
+	trophyMapPaddingX = 26.0
+	trophyMapPaddingY = 52.0
 	trophyMapMaxZoom  = 13
 	trophyMapLabelMax = 16
 )

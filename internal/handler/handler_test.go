@@ -192,6 +192,26 @@ func TestTrophyMapRequestUsesDeterministicViewport(t *testing.T) {
 	}
 }
 
+func TestTrophyMapFitsVisitedExtremes(t *testing.T) {
+	// A north-south spread like the Triangle dines should fill most of
+	// the map height, even with a cluster near the southern end.
+	points := []model.RestaurantMapPoint{
+		{Latitude: 35.91, Longitude: -78.94},
+		{Latitude: 35.65, Longitude: -78.83},
+		{Latitude: 35.78, Longitude: -78.62},
+		{Latitude: 35.66, Longitude: -78.84},
+	}
+	viewport := staticMapRequest(points).Viewport
+	if viewport == nil || viewport.Zoom != 10 {
+		t.Fatalf("expected the closest zoom that fits all four pins, got %+v", viewport)
+	}
+	_, north := trophyMapPointPercent(points[0].Latitude, points[0].Longitude, *viewport)
+	_, south := trophyMapPointPercent(points[1].Latitude, points[1].Longitude, *viewport)
+	if north < 14 || south > 95 || south-north < 60 {
+		t.Fatalf("unexpected vertical pin bounds: %.1f%% to %.1f%%", north, south)
+	}
+}
+
 func TestTrophyMapLabelsTruncateAndCollapseWhitespace(t *testing.T) {
 	points := []model.RestaurantMapPoint{
 		{RestaurantID: uuid.New(), Name: "  Hank's   Downtown  Diner  ", Latitude: 35.7796, Longitude: -78.6382},
