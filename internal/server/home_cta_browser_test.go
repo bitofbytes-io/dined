@@ -253,7 +253,7 @@ func TestMenuResponsivePages(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				name, _, _ := strings.Cut(path, "?")
+				name := strings.NewReplacer("?", "-", "=", "-").Replace(path)
 				if name == "/" {
 					name = "/home"
 				}
