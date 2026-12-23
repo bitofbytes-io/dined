@@ -54,7 +54,9 @@ func (h *Handler) resolveMapsLink(ctx context.Context, link string) (*places.Pla
 func (h *Handler) wantToTryLinkValues(w http.ResponseWriter, r *http.Request, link string) (url.Values, bool) {
 	place, status, message := h.resolveMapsLink(r.Context(), link)
 	if place == nil {
-		h.renderWantToTry(w, r, status, ui.PageData{Error: message, MapsLink: link})
+		data := ui.WantToTryData{LayoutData: h.layout(r, "Want to Try"), MapsLink: link}
+		data.Error = message
+		h.renderWantToTry(w, r, status, data)
 		return nil, false
 	}
 	values := ui.WantToTryPlaceValues(*place)

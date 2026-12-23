@@ -105,7 +105,7 @@ func (h *Handler) findGooglePlaces(ctx context.Context, search placeSearch) (fou
 
 // addPlaceSearch runs a submitted search and puts the form values and the
 // results, or the reason there are none, on the page.
-func (h *Handler) addPlaceSearch(data *ui.PageData, r *http.Request, search placeSearch) {
+func (h *Handler) addPlaceSearch(data *ui.PlaceLookup, r *http.Request, search placeSearch) {
 	if !search.Submitted() {
 		return
 	}

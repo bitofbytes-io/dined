@@ -42,12 +42,11 @@ func (h *Handler) placesConfigured() bool {
 	return h.places != nil && h.places.Configured()
 }
 
-func (h *Handler) render(w http.ResponseWriter, name string, r *http.Request, data ui.PageData) {
-	data.Authenticated = middleware.CurrentUser(r, h.authService) != nil
-	if data.Authenticated && data.WantToTrySheet {
-		h.addWantToTrySheet(r, &data)
-	}
-	data.RequestURI = r.URL.RequestURI()
+func (h *Handler) layout(r *http.Request, title string) ui.LayoutData {
+	return ui.LayoutData{Title: title, Authenticated: middleware.CurrentUser(r, h.authService) != nil}
+}
+
+func (h *Handler) render(w http.ResponseWriter, name string, data any) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := ui.Render(w, name, data); err != nil {
 		slog.Error("render page", "page", name, "error", err)

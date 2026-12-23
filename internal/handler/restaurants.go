@@ -43,14 +43,16 @@ func (h *Handler) Restaurant(w http.ResponseWriter, r *http.Request) {
 		h.error(w, "restaurant visits", err)
 		return
 	}
-	data := ui.PageData{
-		Title:          restaurant.Name,
+	data := ui.RestaurantData{
+		LayoutData:     h.layout(r, restaurant.Name),
 		Restaurant:     restaurant,
 		Visits:         visits,
 		ReadOnlyVisits: true,
 	}
-	data.WantToTrySheet = !restaurant.IsClosed()
-	h.render(w, "restaurant", r, data)
+	if data.Authenticated && !restaurant.IsClosed() {
+		data.WantToTrySheet = h.wantToTrySheet(r)
+	}
+	h.render(w, "restaurant", data)
 }
 
 func (h *Handler) EditRestaurantPage(w http.ResponseWriter, r *http.Request) {
@@ -72,9 +74,9 @@ func (h *Handler) EditRestaurantPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !data.Restaurant.HasGooglePlace() {
-		h.addPlaceSearch(&data, r, search)
+		h.addPlaceSearch(&data.PlaceLookup, r, search)
 	}
-	h.render(w, "restaurant-edit", r, data)
+	h.render(w, "restaurant-edit", data)
 }
 
 func (h *Handler) DeleteRestaurant(w http.ResponseWriter, r *http.Request) {
@@ -338,25 +340,25 @@ func (h *Handler) restaurantInput(r *http.Request) (model.RestaurantInput, error
 	return input, nil
 }
 
-func (h *Handler) restaurantEditData(r *http.Request, id uuid.UUID) (ui.PageData, error) {
+func (h *Handler) restaurantEditData(r *http.Request, id uuid.UUID) (ui.RestaurantEditData, error) {
 	restaurant, err := h.store.Restaurant(r.Context(), id)
 	if err != nil {
-		return ui.PageData{}, err
+		return ui.RestaurantEditData{}, err
 	}
 	if restaurant == nil {
-		return ui.PageData{}, nil
+		return ui.RestaurantEditData{}, nil
 	}
 	returnVisitID, err := h.restaurantReturnVisitID(r, id)
 	if err != nil {
-		return ui.PageData{}, err
+		return ui.RestaurantEditData{}, err
 	}
-	data := ui.PageData{
-		Title:            "Edit " + restaurant.Name,
-		Restaurant:       restaurant,
-		Notice:           googleRefreshNotice(r.URL.Query().Get("google_refresh")),
-		ReturnVisitID:    returnVisitID,
-		PlacesConfigured: h.placesConfigured(),
+	data := ui.RestaurantEditData{
+		LayoutData:    h.layout(r, "Edit "+restaurant.Name),
+		Restaurant:    restaurant,
+		ReturnVisitID: returnVisitID,
+		PlaceLookup:   ui.PlaceLookup{PlacesConfigured: h.placesConfigured()},
 	}
+	data.Notice = googleRefreshNotice(r.URL.Query().Get("google_refresh"))
 	if !restaurant.HasGooglePlace() {
 		// The "Link to Google place" search starts from what we know of the restaurant.
 		data.PlaceQuery, data.PlaceNear = restaurant.Name, model.ValueOrEmpty(restaurant.City)
@@ -395,7 +397,7 @@ func (h *Handler) renderRestaurantEditError(w http.ResponseWriter, r *http.Reque
 	}
 	data.RestaurantDraft = draft
 	data.Error = message
-	h.render(w, "restaurant-edit", r, data)
+	h.render(w, "restaurant-edit", data)
 }
 
 func (h *Handler) searchResults(r *http.Request, restaurants []model.Restaurant) ([]ui.RestaurantResult, error) {

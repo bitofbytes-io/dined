@@ -6,7 +6,6 @@ import (
 	"html/template"
 	"io"
 	"math"
-	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -28,74 +27,6 @@ var pageTemplates = template.Must(template.New("dined").Funcs(funcs()).Funcs(wan
 // assetVersions maps each /static/ URL to its cache-busted form. It is set
 // once at startup by LoadAssetVersions.
 var assetVersions atomic.Pointer[map[string]string]
-
-type PageData struct {
-	GoogleLoginPath   string
-	Title             string
-	Authenticated     bool
-	Error             string
-	MapsLink          string
-	Notice            string
-	Visits            []model.Visit
-	ReadOnlyVisits    bool
-	DinesFilter       *DinesFilter
-	DinesURL          string
-	Visit             *model.Visit
-	People            []model.Person
-	Tags              []model.Tag
-	Restaurants       []model.Restaurant
-	SearchResults     []RestaurantResult
-	Restaurant        *model.Restaurant
-	RestaurantDraft   url.Values
-	Stats             model.Stats
-	TrophyMapPoints   []model.RestaurantMapPoint
-	TrophyMapLabels   []TrophyMapLabel
-	TrophyMapReady    bool
-	TrophyMapFallback string
-	// ReviewYears are the years the trophy case links to, newest first.
-	ReviewYears []int
-	// YearReview is the year in review page; YearPrev and YearNext are
-	// the neighboring years, or 0 at either end.
-	YearReview    *model.YearInReview
-	YearPrev      int
-	YearNext      int
-	Places        []places.Place
-	DinedPlaces   map[string]*RestaurantResult // visit history of Places we have dined at, by place ID
-	Query         string
-	LocationQuery string
-	// Find on Google (Log page and restaurant edit page): the typed query and
-	// area, whether Places is configured, and the line to show instead of results.
-	PlaceQuery         string
-	PlaceNear          string
-	PlacesConfigured   bool
-	PlaceStatus        string
-	LocationStatus     string
-	HasLocation        bool
-	OriginLatitude     float64
-	OriginLongitude    float64
-	Draft              VisitForm
-	WantToTryName      string
-	WantToTryAddress   string
-	WantToTrySuggester string
-	WantToTryNote      string
-	ReturnVisitID      string
-	// RequestURI is the page's own path and query.
-	RequestURI string
-	// Want to Try: the open items, how many there are, the item a log form
-	// was opened for, and the restaurant IDs and Google place IDs on the list.
-	WantToTryItems []model.WantToTryItem
-	WantToTryCount int
-	WantToTryItem  *model.WantToTryItem
-	WantToTryKeys  map[string]bool
-	// WantToTrySheet adds the save sheet, which lists People, to the page.
-	WantToTrySheet bool
-	// WantToTryForm is the restaurant a save form page names, as form values,
-	// and WantToTryCancelURL is where its Cancel link goes.
-	WantToTryForm      url.Values
-	WantToTryCancelURL string
-	// Spin is the "Where should we eat?" page.
-	Spin *Spin
-}
 
 type RestaurantResult struct {
 	Restaurant    model.Restaurant
@@ -156,30 +87,13 @@ type TrophyMapLabel struct {
 	Top  string
 }
 
-func Render(w io.Writer, name string, data PageData) error {
-	data.Title = title(data.Title)
-	if name == "search" {
-		// Visit stamps and distances belong only to Nearby.
-		data.DinedPlaces = nil
-		data.HasLocation = false
-	}
-	if !data.Draft.Submitted {
-		switch name {
-		case "visit-edit":
-			if data.Visit != nil {
-				data.Draft = visitForm(data.Visit)
-			}
-		case "log":
-			if data.Draft.VisitedAt == "" {
-				data.Draft.VisitedAt = apptime.FormatDatetimeLocal(time.Now())
-			}
-		}
-	}
+func Render(w io.Writer, name string, data any) error {
 	return pageTemplates.ExecuteTemplate(w, name, data)
 }
 
 func funcs() template.FuncMap {
 	return template.FuncMap{
+		"title": title,
 		"date": func(t time.Time) string {
 			if t.IsZero() {
 				return ""

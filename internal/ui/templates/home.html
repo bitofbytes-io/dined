@@ -7,7 +7,7 @@
         <h1>Have we eaten here before?</h1>
         {{if .Authenticated}}
         <form action="/search" method="get" class="search-row">
-          <input name="q" type="search" placeholder="Search restaurants..." value="{{.Query}}">
+          <input name="q" type="search" placeholder="Search restaurants..." value="">
           <button>Search</button>
         </form>
         {{else}}

@@ -12,9 +12,9 @@ import (
 func TestRenderSearchShowsRemoveOnlyForZeroVisitSavedSpots(t *testing.T) {
 	orphanID := uuid.New()
 	visitedID := uuid.New()
-	rendered := renderPage(t, "search", PageData{
-		Authenticated: true,
-		Query:         "Amigos",
+	rendered := renderPage(t, "search", SearchData{
+		LayoutData: LayoutData{Authenticated: true},
+		Query:      "Amigos",
 		SearchResults: []RestaurantResult{
 			{
 				Restaurant: model.Restaurant{ID: orphanID, Name: "Amigos"},
@@ -59,7 +59,7 @@ func TestRenderSearchShowsRemoveOnlyForZeroVisitSavedSpots(t *testing.T) {
 }
 
 func TestRenderSearchDoesNotShowGooglePlacesWarningForEmptySavedSearch(t *testing.T) {
-	rendered := renderPage(t, "search", PageData{Query: "Amigos"})
+	rendered := renderPage(t, "search", SearchData{Query: "Amigos"})
 	requireFragments(t, rendered, "No saved dines match that search yet.")
 	if strings.Contains(rendered, "Google Places results will appear here") {
 		t.Fatalf("rendered search showed Google Places warning:\n%s", rendered)

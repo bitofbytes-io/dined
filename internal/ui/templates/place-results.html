@@ -12,7 +12,7 @@
       <span>{{if $.HasLocation}}{{distance $.OriginLatitude $.OriginLongitude .}} · {{end}}{{if price .PriceLevel}}{{dollars (price .PriceLevel)}}{{else}}Price not listed{{end}}</span>
       {{if $.Authenticated}}
         <a class="small-cta" href="{{logPlaceLink .}}">Log this dine</a>
-        {{template "want-to-try-link" (wantToTryPlaceLink $ .)}}
+        {{template "want-to-try-link" (wantToTryPlaceLink $.WantToTrySheet .)}}
       {{end}}
     </article>
   {{end}}

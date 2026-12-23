@@ -13,8 +13,8 @@ import (
 func TestRenderAuthenticatedDinesUsesEditLinkAndDeleteConfirmationModal(t *testing.T) {
 	visitID := uuid.New()
 	restaurantID := uuid.New()
-	rendered := renderPage(t, "dines", PageData{
-		Authenticated: true,
+	rendered := renderPage(t, "dines", DinesData{
+		LayoutData: LayoutData{Authenticated: true},
 		Visits: []model.Visit{{
 			ID:         visitID,
 			Restaurant: model.Restaurant{ID: restaurantID, Name: "Hank's"},
@@ -44,7 +44,7 @@ func TestRenderDinesShowsPhotoStripAndPreviewHooks(t *testing.T) {
 	visitID := uuid.New()
 	restaurantID := uuid.New()
 	photos := []model.VisitPhoto{{ID: uuid.New()}, {ID: uuid.New()}, {ID: uuid.New()}, {ID: uuid.New()}}
-	rendered := renderPage(t, "dines", PageData{
+	rendered := renderPage(t, "dines", DinesData{
 		Visits: []model.Visit{{
 			ID:         visitID,
 			Restaurant: model.Restaurant{ID: restaurantID, Name: "Hank's"},
@@ -77,21 +77,23 @@ func TestRenderVisitEditPrefillsRatingsTagsAndNotes(t *testing.T) {
 	photoID := uuid.New()
 	visitedAt := time.Date(2026, 5, 16, 19, 30, 0, 0, apptime.EasternLocation())
 	note := "Updated score after dessert."
-	rendered := renderPage(t, "visit-edit", PageData{
-		Visit: &model.Visit{
-			ID:         visitID,
-			Restaurant: model.Restaurant{ID: restaurantID, Name: "Hank's"},
-			VisitedAt:  visitedAt,
-			Picker:     &model.Person{ID: jenID, Name: "Jen"},
-			PriceLevel: 3,
-			Notes:      &note,
-			Ratings:    []model.Rating{{Person: model.Person{ID: danielID, Name: "Daniel"}, Score: 8.5}},
-			Tags:       []model.Tag{{ID: tagID, Name: "Would Return"}},
-			Photos:     []model.VisitPhoto{{ID: photoID, DataURI: testPhotoDataURI, ContentType: "image/jpeg", ByteCount: 5}},
-		},
+	visit := &model.Visit{
+		ID:         visitID,
+		Restaurant: model.Restaurant{ID: restaurantID, Name: "Hank's"},
+		VisitedAt:  visitedAt,
+		Picker:     &model.Person{ID: jenID, Name: "Jen"},
+		PriceLevel: 3,
+		Notes:      &note,
+		Ratings:    []model.Rating{{Person: model.Person{ID: danielID, Name: "Daniel"}, Score: 8.5}},
+		Tags:       []model.Tag{{ID: tagID, Name: "Would Return"}},
+		Photos:     []model.VisitPhoto{{ID: photoID, DataURI: testPhotoDataURI, ContentType: "image/jpeg", ByteCount: 5}},
+	}
+	rendered := renderPage(t, "visit-edit", VisitEditData{VisitFields: VisitFields{
+		Visit:  visit,
+		Draft:  EditVisitForm(visit),
 		People: []model.Person{{ID: danielID, Name: "Daniel"}, {ID: jenID, Name: "Jen"}},
 		Tags:   []model.Tag{{ID: tagID, Name: "Would Return"}},
-	})
+	}})
 	requireFragments(t, rendered,
 		`action="/visits/`+visitID.String()+`"`,
 		`name="restaurant_id" value="`+restaurantID.String()+`"`,

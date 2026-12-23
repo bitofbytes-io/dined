@@ -37,7 +37,7 @@
     {{else if .Query}}
       <p class="empty">No saved dines match that search yet.</p>
     {{end}}
-    {{if .Places}}<h2>Around Town</h2>{{template "place-results" .}}{{end}}
+    {{if .Places}}<h2>Around Town</h2>{{template "place-results" .PlaceResults}}{{end}}
   </section>
 </main>
 {{template "bottom" .}}

@@ -21,14 +21,17 @@ func wantToTryTestPlaces() []places.Place {
 func TestRenderPlaceRowsOfferWantToTry(t *testing.T) {
 	for _, page := range []string{"nearby", "search"} {
 		t.Run(page, func(t *testing.T) {
-			rendered := renderPage(t, page, PageData{
-				Authenticated:  true,
-				Places:         wantToTryTestPlaces(),
-				RequestURI:     "/" + page + "?q=deli",
-				WantToTryKeys:  map[string]bool{"place-noodle": true},
-				WantToTrySheet: true,
-				People:         []model.Person{{ID: uuid.New(), Name: "Caleb"}},
-			})
+			layout := LayoutData{Authenticated: true, WantToTrySheet: &WantToTrySheetData{
+				RequestURI:      "/" + page + "?q=deli",
+				WantToTryKeys:   map[string]bool{"place-noodle": true},
+				WantToTryFields: WantToTryFields{People: []model.Person{{ID: uuid.New(), Name: "Caleb"}}},
+			}}
+			var rendered string
+			if page == "nearby" {
+				rendered = renderPage(t, page, NearbyData{PlaceResults: PlaceResults{LayoutData: layout, Places: wantToTryTestPlaces()}})
+			} else {
+				rendered = renderPage(t, page, SearchData{LayoutData: layout, Places: wantToTryTestPlaces()})
+			}
 			requireFragments(t, rendered,
 				`<a class="want-link" href="/want-to-try/new?address=62&#43;N&#43;3rd&#43;St%2C&#43;Dublin%2C&#43;OH&amp;category=`,
 				`google_place_id=place-deli`,
@@ -49,7 +52,10 @@ func TestRenderPlaceRowsOfferWantToTry(t *testing.T) {
 }
 
 func TestRenderPlaceRowsHideWantToTryWhenLoggedOut(t *testing.T) {
-	rendered := renderPage(t, "nearby", PageData{Places: wantToTryTestPlaces(), WantToTrySheet: true})
+	rendered := renderPage(t, "nearby", NearbyData{PlaceResults: PlaceResults{
+		LayoutData: LayoutData{WantToTrySheet: &WantToTrySheetData{}},
+		Places:     wantToTryTestPlaces(),
+	}})
 	if strings.Contains(rendered, "+ Want to Try") || strings.Contains(rendered, "data-want-to-try-open") || strings.Contains(rendered, "want-to-try-sheet") {
 		t.Fatalf("logged-out nearby should not offer + Want to Try:\n%s", rendered)
 	}
@@ -58,7 +64,7 @@ func TestRenderPlaceRowsHideWantToTryWhenLoggedOut(t *testing.T) {
 func TestRenderWantToTryListPickLinkStartsHidden(t *testing.T) {
 	note := "Brisket sells out by 7."
 	category, city := "BBQ", "Westerville"
-	rendered := renderPage(t, "want-to-try", PageData{WantToTryItems: []model.WantToTryItem{{
+	rendered := renderPage(t, "want-to-try", WantToTryData{WantToTryItems: []model.WantToTryItem{{
 		ID:         uuid.New(),
 		Restaurant: model.Restaurant{ID: uuid.New(), Name: "Smoke & Pine BBQ", Category: &category, City: &city},
 		Note:       &note,
@@ -129,14 +135,17 @@ func TestRenderDinedStampOnlyOnNearby(t *testing.T) {
 		HasAverage:    true,
 	}}
 	want := `<a class="dined-stamp" href="/restaurants/` + restaurantID.String() + `">Dined 3x · Avg 7.5 · Last Jun 2026</a>`
-	for _, page := range []string{"nearby", "search"} {
-		rendered := renderPage(t, page, PageData{Authenticated: true, Places: wantToTryTestPlaces(), DinedPlaces: dined})
-		stamps := strings.Count(rendered, `class="dined-stamp"`)
-		if page == "nearby" && (stamps != 1 || !strings.Contains(rendered, want)) {
-			t.Fatalf("nearby page has %d stamps, want one %q:\n%s", stamps, want, rendered)
-		}
-		if page == "search" && stamps != 0 {
-			t.Fatalf("search page has %d dined stamps, want none:\n%s", stamps, rendered)
-		}
+	layout := LayoutData{Authenticated: true}
+	nearby := renderPage(t, "nearby", NearbyData{PlaceResults: PlaceResults{
+		LayoutData: layout, Places: wantToTryTestPlaces(), DinedPlaces: dined,
+		HasLocation: true, OriginLatitude: 40.1, OriginLongitude: -83.1,
+	}})
+	requireFragments(t, nearby, want, "&lt;0.1 mi")
+	if stamps := strings.Count(nearby, `class="dined-stamp"`); stamps != 1 {
+		t.Fatalf("nearby page has %d stamps, want one", stamps)
+	}
+	search := renderPage(t, "search", SearchData{LayoutData: layout, Places: wantToTryTestPlaces()})
+	if strings.Contains(search, `class="dined-stamp"`) || strings.Contains(search, " mi · ") {
+		t.Fatalf("search page shows visit history or distance:\n%s", search)
 	}
 }

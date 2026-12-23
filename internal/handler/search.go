@@ -50,9 +50,17 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 			slog.Warn("places search failed", "error", err)
 		}
 	}
-	data := ui.PageData{Title: "Search", Query: q, LocationQuery: near, SearchResults: results, Places: found}
-	data.WantToTrySheet = len(found) > 0
-	h.render(w, "search", r, data)
+	data := ui.SearchData{
+		LayoutData:    h.layout(r, "Search"),
+		Query:         q,
+		LocationQuery: near,
+		SearchResults: results,
+		Places:        found,
+	}
+	if data.Authenticated && len(found) > 0 {
+		data.WantToTrySheet = h.wantToTrySheet(r)
+	}
+	h.render(w, "search", data)
 }
 
 func (h *Handler) Nearby(w http.ResponseWriter, r *http.Request) {
@@ -98,21 +106,23 @@ func (h *Handler) Nearby(w http.ResponseWriter, r *http.Request) {
 	if searched && h.placesConfigured() && locationStatus == "" && len(found) == 0 {
 		locationStatus = "No nearby restaurants found. Try a restaurant/cuisine search or a wider city/address search."
 	}
-	data := ui.PageData{
-		Title:          "Nearby",
-		Places:         found,
-		DinedPlaces:    h.dinedPlaces(r, saved),
+	data := ui.NearbyData{
+		PlaceResults: ui.PlaceResults{
+			LayoutData:      h.layout(r, "Nearby"),
+			Places:          found,
+			DinedPlaces:     h.dinedPlaces(r, saved),
+			HasLocation:     hasCoordinates,
+			OriginLatitude:  lat,
+			OriginLongitude: lng,
+		},
 		Query:          q,
 		LocationQuery:  near,
 		LocationStatus: locationStatus,
 	}
-	if hasCoordinates {
-		data.HasLocation = true
-		data.OriginLatitude = lat
-		data.OriginLongitude = lng
+	if data.Authenticated && len(found) > 0 {
+		data.WantToTrySheet = h.wantToTrySheet(r)
 	}
-	data.WantToTrySheet = len(found) > 0
-	h.render(w, "nearby", r, data)
+	h.render(w, "nearby", data)
 }
 
 // savedPlaces looks up the saved restaurants linked to the found places, keyed

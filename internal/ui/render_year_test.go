@@ -10,7 +10,7 @@ import (
 
 func TestRenderYearShowsReview(t *testing.T) {
 	tacoID, phoID := uuid.New(), uuid.New()
-	data := PageData{
+	data := YearData{
 		YearPrev: 2024,
 		YearNext: 2026,
 		YearReview: &model.YearInReview{
@@ -51,7 +51,7 @@ func TestRenderYearShowsReview(t *testing.T) {
 }
 
 func TestRenderYearWithoutRepeatsOrRatings(t *testing.T) {
-	data := PageData{YearReview: &model.YearInReview{Year: 2025, TotalVisits: 1, MonthlyVisits: [12]int{0, 1}, NewRestaurants: 1}}
+	data := YearData{YearReview: &model.YearInReview{Year: 2025, TotalVisits: 1, MonthlyVisits: [12]int{0, 1}, NewRestaurants: 1}}
 	rendered := renderPage(t, "year", data)
 	requireFragments(t, rendered, "No repeats yet", "Waiting on ratings", "Waiting on rated picks")
 	if strings.Contains(rendered, `href="/year/`) {

@@ -10,7 +10,7 @@ import (
 )
 
 func TestRenderTrophyShowsRedesignedRecordsAndTopRestaurants(t *testing.T) {
-	data := PageData{
+	data := TrophyData{
 		Stats: model.Stats{
 			TotalDines:         12,
 			AverageRating:      8.4,
@@ -80,14 +80,14 @@ func TestRenderTrophyShowsRedesignedRecordsAndTopRestaurants(t *testing.T) {
 }
 
 func TestRenderTrophyTopRestaurantsEmptyState(t *testing.T) {
-	rendered := renderPage(t, "trophy", PageData{})
+	rendered := renderPage(t, "trophy", TrophyData{})
 	requireFragments(t, rendered, "All-Time Top Restaurants", "Waiting on more dines",
 		"Waiting on cuisine data", "Waiting on cuisine ratings", "No repeats yet", "No mapped dines yet")
 }
 
 func TestRenderTrophyShowsMapProxyImageWithoutGoogleKey(t *testing.T) {
-	rendered := renderPage(t, "trophy", PageData{
-		TrophyMapReady: true,
+	rendered := renderPage(t, "trophy", TrophyData{
+		LayoutData: LayoutData{TrophyMapReady: true},
 		TrophyMapPoints: []model.RestaurantMapPoint{
 			{RestaurantID: uuid.New(), Name: "Hank's Downtown Diner", Latitude: 35.7796, Longitude: -78.6382, VisitCount: 1, LatestVisitedAt: time.Now()},
 		},

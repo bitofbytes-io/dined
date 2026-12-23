@@ -26,8 +26,8 @@ func (h *Handler) Year(w http.ResponseWriter, r *http.Request) {
 		h.error(w, "year in review", err)
 		return
 	}
-	data := ui.PageData{
-		Title:      strconv.Itoa(year) + " in Review",
+	data := ui.YearData{
+		LayoutData: h.layout(r, strconv.Itoa(year)+" in Review"),
 		YearReview: &review,
 	}
 	if year > minReviewYear {
@@ -36,7 +36,7 @@ func (h *Handler) Year(w http.ResponseWriter, r *http.Request) {
 	if year < currentYear(time.Now()) {
 		data.YearNext = year + 1
 	}
-	h.render(w, "year", r, data)
+	h.render(w, "year", data)
 }
 
 // reviewYear parses the four digit year in /year/{yyyy}.
