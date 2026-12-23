@@ -227,6 +227,28 @@ func TestHomeRecentDinesFitInsideMenu(t *testing.T) {
 	if metrics.MaxCardBottom > metrics.SceneBottom+1 {
 		t.Fatalf("recent cards overflow menu: card bottom %.1f, scene bottom %.1f", metrics.MaxCardBottom, metrics.SceneBottom)
 	}
+
+	// Just above the stacked layout, the divider must yield to the hint.
+	for _, width := range []int64{491, 521, 600, 701} {
+		var fits bool
+		if err := chromedp.Do(browserCtx,
+			chromedp.EmulateViewport(width, 900),
+			chromedp.Poll[chromedp.Void](`document.fonts.status === "loaded"`),
+			evalInto(`(() => {
+				const input = document.querySelector(".recent input[type=search]");
+				const style = getComputedStyle(input);
+				const ctx = document.createElement("canvas").getContext("2d");
+				ctx.font = style.font;
+				const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+				return input.clientWidth - padding >= ctx.measureText(input.placeholder).width;
+			})()`, &fits),
+		); err != nil {
+			t.Fatal(err)
+		}
+		if !fits {
+			t.Errorf("search hint clipped at %dpx", width)
+		}
+	}
 }
 
 // Check the signed-in pages that have different layouts, including the actual
