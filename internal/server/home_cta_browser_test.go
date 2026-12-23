@@ -43,7 +43,7 @@ func TestHomeCTAFitsBothAudiencesAtMobileAndDesktopWidths(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			for _, width := range []int64{320, 360, 390, 414, 1440} {
+			for _, width := range []int64{320, 360, 390, 414, 1024, 1440} {
 				t.Run(fmt.Sprint(width), func(t *testing.T) {
 					height := int64(844)
 					if width == 1440 {
@@ -84,7 +84,7 @@ func TestHomeCTAFitsBothAudiencesAtMobileAndDesktopWidths(t *testing.T) {
 					}
 					if err := chromedp.Do(browser, evalInto(`(()=>{
       const a=document.querySelector('.header-action'), i=document.querySelector('.special .host'), r=a.getBoundingClientRect(), s=getComputedStyle(a);
-      return {searchWidth:document.querySelector('.quick-search')?.getBoundingClientRect().width || 0,href:a.getAttribute('href'),alt:a.textContent.replace('+','').trim(),width:r.width,height:r.height,left:r.left,right:r.right,
+      return {searchWidth:document.querySelector('.quick-search')?.getBoundingClientRect().width || 0,href:a.getAttribute('href'),alt:a.textContent.trim(),width:r.width,height:r.height,left:r.left,right:r.right,
        visible:s.display!=='none' && s.visibility==='visible' && r.width>0 && r.height>0,
        loaded:i.complete && i.naturalWidth>0,overflow:document.documentElement.scrollWidth>innerWidth,
        overlap:r.left < document.querySelector('.brand').getBoundingClientRect().right};
@@ -102,6 +102,20 @@ func TestHomeCTAFitsBothAudiencesAtMobileAndDesktopWidths(t *testing.T) {
 					}
 					if metrics.Overlap {
 						t.Error("header action overlaps the diner logo")
+					}
+					if width >= 861 {
+						var evenGaps bool
+						if err := chromedp.Do(browser, evalInto(`(()=>{
+      const links = [...document.querySelectorAll('.primary-nav a, .header-action')].map(a => a.getBoundingClientRect());
+      const gaps = links.slice(1).map((r, i) => r.left - links[i].right);
+      // Allow a few pixels for the skew on the action button.
+      return Math.min(...gaps) > 0 && Math.max(...gaps) - Math.min(...gaps) < 4;
+    })()`, &evenGaps)); err != nil {
+							t.Fatal(err)
+						}
+						if !evenGaps {
+							t.Error("desktop links and header action should have equal gaps")
+						}
 					}
 					if audience.authenticated && metrics.SearchWidth < float64(min(width-60, 300)) {
 						t.Errorf("search field squeezed to %.1fpx", metrics.SearchWidth)
