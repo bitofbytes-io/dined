@@ -159,6 +159,12 @@ func TestRouterEditVisitChangesPicker(t *testing.T) {
 	}
 	visit := visits[0]
 
+	hasClass := func(classes, want string) bool {
+		tokens := strings.FieldsFunc(classes, func(r rune) bool {
+			return strings.ContainsRune(" \t\n\f\r", r)
+		})
+		return slices.Contains(tokens, want)
+	}
 	checkPicker := func(value, name string) {
 		t.Helper()
 		action := "/visits/" + visit.ID.String()
@@ -166,7 +172,7 @@ func TestRouterEditVisitChangesPicker(t *testing.T) {
 		form := testutil.Form(t, page, action)
 		testutil.CheckFields(t, form, map[string]string{"picker_id": value})
 		for n := range form.Descendants() {
-			if n.Data == "summary" && slices.Contains(strings.Fields(testutil.Attr(n.Parent, "class")), "picker-menu") {
+			if n.Data == "summary" && hasClass(testutil.Attr(n.Parent, "class"), "picker-menu") {
 				if got := testutil.Text(n); got != name {
 					t.Errorf("picker summary = %q, want %q", got, name)
 				}
