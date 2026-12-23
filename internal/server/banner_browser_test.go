@@ -79,12 +79,30 @@ func TestBannerRecoversFromFailedFontAndStaleBoostedStylesheet(t *testing.T) {
 
 	// Simulate a tab opened before the stylesheet version changed. The new
 	// page has to update the existing head while preserving boosted navigation.
+	const sheet = `document.querySelector('link[rel="stylesheet"]')`
+	const staleSheet = sheet + `.href = "/static/styles.css?v=old";`
+	const currentSheet = sheet + `.href === window.originalSheet`
 	if err := chromedp.Do(browser,
-		chromedp.Evaluate[chromedp.Void](`window.originalSheet = document.querySelector('link[rel="stylesheet"]').href;
-			document.querySelector('link[rel="stylesheet"]').href = "/static/styles.css?v=old";`),
+		chromedp.Evaluate[chromedp.Void](`window.originalSheet = `+sheet+`.href;
+			document.querySelector(".app-shell").dataset.stylesheet = "/static/styles.css?v=old";`+staleSheet),
 		chromedp.Click(css(`.primary-nav a[href="/trophy-case"]`)),
 		chromedp.WaitVisible(css(".trophy-title")),
-		chromedp.Poll[chromedp.Void](`document.querySelector('link[rel="stylesheet"]').href === window.originalSheet`),
+		chromedp.Poll[chromedp.Void](currentSheet),
+		chromedp.Poll[chromedp.Void](dinerLoaded),
+
+		// Cached history restores each version of the page and its styles.
+		chromedp.NavigateBack(),
+		chromedp.WaitVisible(css(".special")),
+		chromedp.Poll[chromedp.Void](sheet+`.href.endsWith("?v=old")`),
+		chromedp.NavigateForward(),
+		chromedp.WaitVisible(css(".trophy-title")),
+		chromedp.Poll[chromedp.Void](currentSheet),
+
+		// Back fetches Home again when the history entry has been evicted.
+		chromedp.Evaluate[chromedp.Void](`localStorage.removeItem("htmx-history-cache");`+staleSheet),
+		chromedp.NavigateBack(),
+		chromedp.WaitVisible(css(".special")),
+		chromedp.Poll[chromedp.Void](currentSheet),
 		chromedp.Poll[chromedp.Void](dinerLoaded),
 	); err != nil {
 		t.Fatal(err)
