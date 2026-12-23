@@ -174,8 +174,10 @@ func funcs() template.FuncMap {
 			}
 			return fmt.Sprintf("%.0f mi", miles)
 		},
-		"avatar":     avatar,
-		"pickerName": pickerName,
+		"restaurantArt": restaurantArt,
+		"dishArt":       dishArt,
+		"avatar":        avatar,
+		"pickerName":    pickerName,
 
 		"pickerField": func(people []model.Person, selected string) PickerField {
 			return PickerField{People: people, Selected: selected}
@@ -255,7 +257,7 @@ func avatar(name string) string {
 	switch strings.ToLower(strings.TrimSpace(name)) {
 	case "daniel":
 		return "/static/assets/dined-avatar-daniel.png"
-	case "jen":
+	case "jen", "jennifer":
 		return "/static/assets/dined-avatar-jennifer.png"
 	case "caleb":
 		return "/static/assets/dined-avatar-caleb.png"

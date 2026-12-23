@@ -5,34 +5,49 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/bitofbytes-io/dined/internal/model"
+	"github.com/bitofbytes-io/dined/internal/places"
 )
 
-func TestRenderHomeHeroUsesArrowSignForBothAudiences(t *testing.T) {
+func TestRenderHomeActions(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
 		authenticated bool
-		want          string
-		other         string
+		want, other   string
 	}{
-		{"logged out", false, `<a class="image-cta" href="/api/auth/google" hx-boost="false"><img src="/static/assets/dined-log-in-arrow-generated.webp" alt="Log In"></a>`, `href="/log"`},
-		{"logged in", true, `<a class="image-cta" href="/log"><img src="/static/assets/dined-log-arrow-generated.png" alt="Log a Dine"></a>`, `alt="Log In"`},
+		{"logged out", false, `href="/api/auth/google" hx-boost="false">Log In`, `href="/log"`},
+		{"logged in", true, `href="/log"`, `>Log In</a>`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			rendered := renderPage(t, "home", HomeData{LayoutData: LayoutData{Authenticated: tc.authenticated}})
-			requireFragments(t, rendered, tc.want)
-			if strings.Contains(rendered, "Next Up") {
-				t.Fatal("home still shows a picker turn")
-			}
-			if strings.Contains(rendered, tc.other) || strings.Contains(rendered, "public-badge-link") {
-				t.Fatalf("rendered home shows the other audience's hero button:\n%s", rendered)
+			rendered := renderPage(t, "home", HomeData{LayoutData: LayoutData{Authenticated: tc.authenticated}, Turn: &model.Person{Name: "Aiden"}})
+			requireFragments(t, rendered, tc.want, `href="/where-to-eat?spin=1"`, "Aiden’s turn to pick!", `/static/assets/menu/counter.webp`)
+			if strings.Contains(rendered, tc.other) || strings.Contains(rendered, `action="/search"`) != tc.authenticated {
+				t.Fatalf("wrong navigation for %s", tc.name)
 			}
 		})
 	}
-	assetInfo, err := os.Stat(filepath.Join("..", "..", "static", "assets", "dined-log-in-arrow-generated.webp"))
-	if err != nil {
-		t.Fatalf("Log In sign asset missing: %v", err)
+}
+
+func TestMenuArtwork(t *testing.T) {
+	for _, category := range places.Categories() {
+		art := dishArt("", category)
+		if art == "cloche" && category != "Other" {
+			t.Errorf("no artwork for %s", category)
+		}
 	}
-	if assetInfo.Size() >= 60_000 {
-		t.Fatalf("Log In sign is %d bytes, want less than 60 KB", assetInfo.Size())
+	for _, set := range []map[string]string{categoryArt, specialtyArt} {
+		for _, art := range set {
+			if _, err := os.Stat(filepath.Join("..", "..", "static", "assets", "menu", art+".webp")); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	for _, tc := range []struct{ name, category, want string }{
+		{"Nori Ramen", "Japanese", "ramen"}, {"Louie's Pizza", "Italian", "pizza"}, {"", "Mexican", "tacos"}, {"Cafeine", "Unknown", "cloche"}, {"", "../../", "cloche"},
+	} {
+		if got := dishArt(tc.name, tc.category); got != tc.want {
+			t.Errorf("art for %q/%q = %q, want %q", tc.name, tc.category, got, tc.want)
+		}
 	}
 }

@@ -13,7 +13,7 @@
         <a href="/restaurants/{{.ID}}/edit{{with $.ReturnVisitID}}?return_visit_id={{.}}{{end}}" hx-boost="false" target="_blank" rel="noopener">Open the latest version in a new tab</a> to compare {{if $legacy}}before saving{{else}}and reapply your changes{{end}}.
       </p>
     {{end}}
-    <div class="section-head console-head">
+    <div class="banner console-head">
       <div><h1>Edit Restaurant</h1>{{if .GooglePlaceID}}<p>Google place: {{str .GooglePlaceID}}</p>{{end}}</div>
       <a class="secondary-button" href="/restaurants/{{.ID}}">Cancel</a>
     </div>

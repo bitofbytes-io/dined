@@ -3,22 +3,27 @@
 <main class="page-band order-page">
   {{with .Visit}}
   <form class="wide-ticket log-form order-pad console-pad" method="post" action="/visits/{{.ID}}">
-    <div class="section-head console-head">
+    <div class="banner console-head">
       <div><h1>Edit Dine</h1><p>{{.Restaurant.Name}}{{if .Restaurant.Address}} · {{.Restaurant.Address}}{{end}}</p></div>
       <a class="secondary-button" href="{{if $.DinesURL}}{{$.DinesURL}}{{else}}/dines#{{.ID}}{{end}}">Cancel</a>
     </div>
     <input type="hidden" name="restaurant_id" value="{{.Restaurant.ID}}">
-    <section class="form-section visit-console">
-      <div class="form-grid visit-form-grid">
-        <label>Date and time<input type="datetime-local" name="visited_at" value="{{$.Draft.VisitedAt}}"></label>
-        <label>Price Level<select name="price_level"><option value="1" {{if eq $.Draft.PriceLevel 1}}selected{{end}}>$</option><option value="2" {{if eq $.Draft.PriceLevel 2}}selected{{end}}>$$</option><option value="3" {{if eq $.Draft.PriceLevel 3}}selected{{end}}>$$$</option><option value="4" {{if eq $.Draft.PriceLevel 4}}selected{{end}}>$$$$</option></select></label>
+    <div class="order-columns">
+      <div class="visit-info">
+        <h2>The visit</h2>
+        <section class="form-section visit-console">
+          <div class="form-grid visit-form-grid">
+            <label>Date and time<input type="datetime-local" name="visited_at" value="{{$.Draft.VisitedAt}}"></label>
+            <label>Price Level<select name="price_level"><option value="1" {{if eq $.Draft.PriceLevel 1}}selected{{end}}>$</option><option value="2" {{if eq $.Draft.PriceLevel 2}}selected{{end}}>$$</option><option value="3" {{if eq $.Draft.PriceLevel 3}}selected{{end}}>$$$</option><option value="4" {{if eq $.Draft.PriceLevel 4}}selected{{end}}>$$$$</option></select></label>
+          </div>
+        </section>
+        {{template "visit-options" $}}
       </div>
-    </section>
-    {{template "visit-fields" $}}
+      <div class="report">{{template "visit-fields" $}}</div>
+    </div>
     <div class="form-actions console-actions"><a class="secondary-button" href="/restaurants/{{.Restaurant.ID}}/edit?return_visit_id={{.ID}}">Edit Restaurant Details</a><button class="primary-button" data-photo-submit>Save Changes</button></div>
   </form>
   {{end}}
 </main>
 {{template "bottom" .}}
 {{end}}
-

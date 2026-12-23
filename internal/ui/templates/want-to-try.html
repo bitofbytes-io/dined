@@ -2,9 +2,9 @@
 {{template "top" .}}
 <main class="page-band want-page">
   <section class="wide-ticket want-panel">
-    <div class="want-head">
+    <div class="banner want-head"><div>
       <h1>Want to Try</h1>
-      {{with len .WantToTryItems}}<p class="want-meta">{{.}} {{if eq . 1}}place{{else}}places{{end}} we want to try</p>{{end}}
+      {{with len .WantToTryItems}}<p class="want-meta">{{.}} {{if eq . 1}}place{{else}}places{{end}} we want to try</p>{{end}}</div><img class="spot" src="/static/assets/menu/shake.webp" alt="">
     </div>
     {{if .Authenticated}}<form class="want-link-form" method="post" action="/want-to-try/link" hx-boost="false">
       <label for="want-maps-link">Add from a Google Maps link</label>
@@ -13,13 +13,14 @@
     {{if .WantToTryItems}}
     <ul class="want-card">
       {{range .WantToTryItems}}<li class="want-row" data-want-to-try-row data-want-to-try-name="{{.Restaurant.Name}}">
+        <img class="dish" src="/static/assets/menu/{{restaurantArt .Restaurant}}.webp" alt="" loading="lazy">
         <div class="want-main">
           <strong><a href="/restaurants/{{.Restaurant.ID}}">{{.Restaurant.Name}}</a></strong>
           {{with wantToTryPlaceLine .Restaurant}}<span class="want-meta">{{.}}</span>{{end}}
           {{if .Note}}<p class="want-note">{{.Note}}</p>{{end}}
           <span class="want-meta">{{wantToTryIdea .SuggestedBy}} · {{wantToTryAge .CreatedAt}}</span>
         </div>
-        {{if $.Authenticated}}<div class="want-actions"><a class="want-log" href="/log?want_to_try={{.ID}}">Log it</a><form method="post" action="/want-to-try/{{.ID}}/delete" hx-boost="false" data-delete-title="Remove from Want to Try?" data-delete-message="{{.Restaurant.Name}} comes off the list. Nothing else changes." data-delete-confirm="Remove" data-delete-form><button class="want-remove" type="submit" aria-label="Remove {{.Restaurant.Name}} from Want to Try">Remove</button></form></div>{{end}}
+        {{if $.Authenticated}}<div class="want-actions"><a class="want-log" href="/log?want_to_try={{.ID}}">Log it</a><form method="post" action="/want-to-try/{{.ID}}/delete" hx-boost="false" data-delete-title="Remove from Want to Try?" data-delete-message="{{.Restaurant.Name}} comes off the list. Nothing else changes." data-delete-confirm="Remove" data-delete-form><button class="want-remove" disabled data-delete-trigger type="submit" aria-label="Remove {{.Restaurant.Name}} from Want to Try">Remove</button></form></div>{{end}}
       </li>{{end}}
     </ul>
     <p class="want-pick" data-want-to-try-pick-area hidden><span class="want-pick-result" data-want-to-try-pick-result aria-live="polite"></span><button type="button" class="want-link" data-want-to-try-pick>Can't decide? Pick one for us</button></p>
@@ -38,11 +39,11 @@
 {{template "top" .}}
 <main class="page-band want-page">
   <form class="wide-ticket want-panel want-add" method="post" action="/want-to-try" hx-boost="false">
-    <div>
+    <div class="banner console-head"><div>
       <p class="eyebrow">Want to Try</p>
       <h1>{{.WantToTryName}}</h1>
       {{with .WantToTryAddress}}<p class="want-meta">{{.}}</p>{{end}}
-    </div>
+    </div></div>
     <input type="hidden" name="return_to" value="{{.WantToTryCancelURL}}">
     {{template "want-to-try-place-fields" .WantToTryForm}}
     {{template "want-to-try-fields" .}}

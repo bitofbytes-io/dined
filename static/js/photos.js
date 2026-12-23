@@ -159,6 +159,7 @@ function addPhotoTile(uploader, dataURI) {
   preview.type = "button";
   preview.className = "photo-thumb photo-upload-preview";
   preview.setAttribute("data-photo-preview", "");
+  preview.setAttribute("aria-label", "Preview photo");
   preview.setAttribute("data-photo-src", dataURI);
   preview.setAttribute("data-photo-alt", "New dine photo");
 
