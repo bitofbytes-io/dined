@@ -16,19 +16,30 @@ document.addEventListener("focusin", (event) => {
   if (!event.target.closest(".nav-menu")) closeMenu(false);
 });
 
+// A failed request can leave a sheet with no rules, or one whose rules
+// throw a SecurityError. Our same-origin stylesheet always has rules.
+function hasStyles(link) {
+  try {
+    return link.sheet?.cssRules.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 // Boost and history restoration swap the body but keep the old head.
 let pendingStylesheet;
 function syncStylesheet() {
   const href = document.querySelector(".app-shell")?.dataset.stylesheet;
-  const current = document.head.querySelector('link[rel="stylesheet"]');
-  if (!href || !current || pendingStylesheet?.getAttribute("href") === href) return;
+  if (href && pendingStylesheet?.getAttribute("href") === href) return;
 
-  // Keep the working sheet until its replacement loads. A failed request
-  // leaves the old URL in place so the next navigation can retry.
+  // A restored shell may predate data-stylesheet. Cancel stale work even then.
   pendingStylesheet?.remove();
   pendingStylesheet = null;
-  if (current.getAttribute("href") === href) return;
+  const current = document.head.querySelector('link[rel="stylesheet"]');
+  if (!href || !current) return;
+  if (current.getAttribute("href") === href && hasStyles(current)) return;
 
+  // Keep the working sheet until its replacement loads.
   const next = current.cloneNode();
   pendingStylesheet = next;
   next.href = href;
