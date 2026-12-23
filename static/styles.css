@@ -183,15 +183,8 @@ input[type=checkbox], input[type=radio] { accent-color: var(--teal); width: 18px
   top: -12%;
   left: 1.7%;
   width: 18%;
-  pointer-events: none;
 }
-.brand img {
-  width: 100%;
-  clip-path: inset(0 0 11%);
-  transform-origin: center top;
-  transform: scaleY(.82);
-  pointer-events: auto;
-}
+.brand img { width: 100%; }
 .primary-nav {
   flex: 1;
   display: flex;
