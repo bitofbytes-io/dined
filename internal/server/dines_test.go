@@ -327,3 +327,24 @@ func TestRouterSavedVisitRedirectsToItsDinesPage(t *testing.T) {
 		t.Fatalf("newest visit redirect = %q, want page 1 anchor", location)
 	}
 }
+
+func TestDinesQuickSearchPaginatesAllMatches(t *testing.T) {
+	store := repository.NewMemoryStore()
+	seedVisits(t, store, 52) // More than the 50 suggestions on the log form.
+	router, token := newAuthenticatedTestRouter(t, store)
+	rec := getWithSession(router, token, "/dines?picker=Daniel&q=Seed+Diner&page=2")
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK || strings.Count(body, `class="visit-card"`) != 20 {
+		t.Fatalf("unexpected second page of results (%d):\n%s", rec.Code, body)
+	}
+	for _, want := range []string{
+		`52 of 55 dines · Page 2 of 3`,
+		`name="q" type="search" value="Seed Diner"`,
+		`href="/dines?picker=Daniel&amp;q=Seed&#43;Diner" rel="prev"`,
+		`href="/dines?page=3&amp;picker=Daniel&amp;q=Seed&#43;Diner" rel="next"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+}

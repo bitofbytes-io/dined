@@ -271,3 +271,43 @@ func TestDeleteWaitsForConfirmationHandler(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestQuickSearchFromHomeAndDines(t *testing.T) {
+	router, token := newAuthenticatedTestRouter(t, repository.NewMemoryStore())
+	server := httptest.NewServer(router)
+	t.Cleanup(server.Close)
+	browser := newBrowser(t, 25*time.Second)
+	const input = `.quick-search input[name="q"]`
+	searchPatio := chromedp.Steps(
+		chromedp.WaitVisible(css(input)),
+		chromedp.SetValue(css(input), "pATio"),
+		chromedp.Click(css(".quick-search button")),
+		chromedp.WaitVisible(css(`.visit-card:only-child`)),
+		chromedp.Poll[chromedp.Void](`location.pathname === "/dines" && location.search === "?q=pATio" &&
+			document.querySelector(".visit-card h3").textContent.includes("El Patio Verde") &&
+			document.querySelector('.quick-search input[name="q"]').value === "pATio"`),
+	)
+	err := chromedp.Do(browser,
+		openSignedIn(server.URL, token, "/"),
+		searchPatio,
+
+		// Changing the dialog keeps the search and changing the search keeps the picker.
+		chromedp.Click(css("[data-dines-filter-open]")),
+		chromedp.WaitVisible(css("#dines-filter-dialog[open]")),
+		chromedp.SetValue(css(`select[name="picker"]`), "Jen"),
+		chromedp.Click(css(".dines-filter-actions button")),
+		chromedp.WaitVisible(css(`.quick-search:has(input[name="picker"][value="Jen"]) input[name="q"][value="pATio"]`)),
+		chromedp.SetValue(css(input), "Hank"),
+		chromedp.Click(css(".quick-search button")),
+		chromedp.WaitVisible(css(".dines-no-match")),
+		chromedp.Poll[chromedp.Void](`location.search.includes("picker=Jen") &&
+			document.querySelector('.quick-search input[name="q"]').value === "Hank"`),
+		chromedp.Click(css(".dines-filter-status a")),
+		chromedp.WaitVisible(css(".visit-card:nth-child(3)")),
+		chromedp.Poll[chromedp.Void](`location.search === "" && document.querySelector('.quick-search input[name="q"]').value === ""`),
+		searchPatio,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+}

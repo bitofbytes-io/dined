@@ -16,31 +16,30 @@ import (
 
 const googlePlaceIDIndex = "idx_restaurants_google_place_id"
 
-// Restaurants lists up to 50 saved restaurants by name. A non-empty q keeps the
-// ones whose name, address, city, category or a tag on any of their visits
-// contains it, ignoring case. The text is matched literally, so % and _ are
-// not wildcards.
+// restaurantMatchSQL matches a literal substring in restaurant details or
+// any of its visits' tags. pattern is a numbered SQL parameter.
+func restaurantMatchSQL(pattern string) string {
+	return `(r.name ILIKE ` + pattern + `
+		OR r.address ILIKE ` + pattern + `
+		OR r.city ILIKE ` + pattern + `
+		OR r.category ILIKE ` + pattern + `
+		OR EXISTS (
+			SELECT 1 FROM dining_visits tagged
+			JOIN visit_tags vt ON vt.visit_id = tagged.id
+			JOIN tags t ON t.id = vt.tag_id
+			WHERE tagged.restaurant_id = r.id AND t.name ILIKE ` + pattern + `
+		))`
+}
+
+// Restaurants lists up to 50 saved restaurants by name.
 func (s *Store) Restaurants(ctx context.Context, q string) ([]model.Restaurant, error) {
 	query := `
 		SELECT ` + restaurantColumns + `
 		FROM restaurants r
-		WHERE $2 = ''
-		   OR name ILIKE '%' || $1 || '%' ESCAPE E'\\'
-		   OR coalesce(address, '') ILIKE '%' || $1 || '%' ESCAPE E'\\'
-		   OR coalesce(city, '') ILIKE '%' || $1 || '%' ESCAPE E'\\'
-		   OR coalesce(category, '') ILIKE '%' || $1 || '%' ESCAPE E'\\'
-		   OR EXISTS (
-		     SELECT 1
-		     FROM dining_visits v
-		     JOIN visit_tags vt ON vt.visit_id = v.id
-		     JOIN tags t ON t.id = vt.tag_id
-		     WHERE v.restaurant_id = r.id
-		       AND t.name ILIKE '%' || $1 || '%' ESCAPE E'\\'
-		   )
+		WHERE ` + restaurantMatchSQL("$1") + `
 		ORDER BY name
 		LIMIT 50`
-	q = strings.TrimSpace(q)
-	rows, err := s.pool.Query(ctx, query, likeLiteral(q), q)
+	rows, err := s.pool.Query(ctx, query, "%"+likeLiteral(strings.TrimSpace(q))+"%")
 	if err != nil {
 		return nil, fmt.Errorf("list restaurants: %w", err)
 	}

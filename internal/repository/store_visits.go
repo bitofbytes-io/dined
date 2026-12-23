@@ -118,6 +118,9 @@ func visitFilterSQL(filter model.VisitFilter) (string, []any) {
 		args = append(args, value)
 		return fmt.Sprintf("$%d", len(args))
 	}
+	if q := strings.TrimSpace(filter.Query); q != "" {
+		conditions = append(conditions, restaurantMatchSQL(arg("%"+likeLiteral(q)+"%")))
+	}
 	if cuisine := strings.TrimSpace(filter.Cuisine); cuisine != "" {
 		conditions = append(conditions, `lower(btrim(r.category)) = lower(`+arg(cuisine)+`)`)
 	}

@@ -13,7 +13,7 @@
   <section class="recent">
     <div class="section-head">
       <h2>Recent dines</h2>
-      {{if .Authenticated}}{{template "quick-search" .}}{{end}}
+      {{if .Authenticated}}{{template "quick-search"}}{{end}}
     </div>
     <div class="recent-list">
       {{range .Visits}}
@@ -38,9 +38,10 @@
 {{end}}
 
 {{define "quick-search"}}
-<form class="quick-search" role="search" action="/search" method="get">
+<form class="quick-search" role="search" action="/dines" method="get">
+  {{with .}}{{range .Fields}}{{if .Value}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}{{end}}{{end}}
   <button aria-label="Search">{{template "magnifier"}}</button>
-  <input name="q" type="search" aria-label="Search restaurants" placeholder="Search restaurants">
+  <input name="q" type="search" value="{{with .}}{{.Query}}{{end}}" aria-label="Search restaurants" placeholder="Search restaurants">
 </form>
 {{end}}
 

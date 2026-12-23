@@ -40,6 +40,7 @@ type RestaurantResult struct {
 
 // DinesFilter is the /dines count line, Filter dialog, and pager.
 type DinesFilter struct {
+	Query string
 	// Fields are the dialog's dropdowns in order.
 	Fields []DinesFilterField
 	// Active counts the filters that are set, and Summary names them.
@@ -55,6 +56,7 @@ type DinesFilter struct {
 
 // DinesFilterField is one dropdown; its first choice is always Any.
 type DinesFilterField struct {
+	Value   string
 	Name    string
 	Label   string
 	Options []DinesFilterOption
