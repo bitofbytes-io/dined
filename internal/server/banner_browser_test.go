@@ -108,3 +108,87 @@ func TestBannerRecoversFromFailedFontAndStaleBoostedStylesheet(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestBoostRetriesFailedInitialStylesheet(t *testing.T) {
+	router, _ := newAuthenticatedTestRouter(t, repository.NewMemoryStore())
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/static/styles.css" && requests.Add(1) == 1 {
+			http.Error(w, "temporary failure", http.StatusServiceUnavailable)
+			return
+		}
+		router.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	browser := newBrowser(t, 20*time.Second)
+
+	if err := chromedp.Do(browser,
+		chromedp.Navigate(server.URL+"/"),
+		chromedp.Evaluate[chromedp.Void](`window.initial = document.querySelector('link[rel="stylesheet"]');
+			document.querySelector('.primary-nav a[href="/trophy-case"]').click();`),
+		chromedp.WaitVisible(css(".trophy-title")),
+		chromedp.Poll[chromedp.Void](`(() => {
+			const current = document.querySelector('link[rel="stylesheet"]');
+			return !initial.isConnected && current.href === initial.href && current.sheet?.cssRules.length > 0;
+		})()`),
+	); err != nil {
+		t.Fatal(err)
+	}
+	if requests.Load() != 2 {
+		t.Fatalf("got %d stylesheet requests, want one failure and one retry", requests.Load())
+	}
+}
+
+func TestOverlappingStylesheetReplacements(t *testing.T) {
+	router, _ := newAuthenticatedTestRouter(t, repository.NewMemoryStore())
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/static/styles.css" && r.URL.Query().Get("v") == "new" && requests.Add(1) == 1 {
+			http.Error(w, "temporary failure", http.StatusServiceUnavailable)
+			return
+		}
+		router.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	browser := newBrowser(t, 20*time.Second)
+
+	// Dispatch both events in the same task so the first load cannot finish
+	// before history restores a shell from before data-stylesheet existed.
+	var keptOriginal bool
+	if err := chromedp.Do(browser,
+		chromedp.Navigate(server.URL+"/"),
+		evalInto(`(() => {
+			window.links = () => document.head.querySelectorAll('link[rel="stylesheet"]');
+			window.original = links()[0];
+			window.swap = version => {
+				document.querySelector(".app-shell").dataset.stylesheet = "/static/styles.css?v=" + version;
+				document.dispatchEvent(new Event("htmx:afterSwap"));
+			};
+			swap("stale");
+			const pending = links()[1];
+			delete document.querySelector(".app-shell").dataset.stylesheet;
+			document.dispatchEvent(new Event("htmx:historyRestore"));
+			pending.dispatchEvent(new Event("load"));
+			return links().length === 1 && links()[0] === original && !!original.sheet;
+		})()`, &keptOriginal),
+	); err != nil {
+		t.Fatal(err)
+	}
+	if !keptOriginal {
+		t.Fatal("a stale stylesheet replaced the working one after a history restore")
+	}
+
+	// Supersede a pending request with a version that fails once. Only the
+	// working sheet should remain until the next swap retries that version.
+	if err := chromedp.Do(browser,
+		chromedp.Evaluate[chromedp.Void](`swap("older"); swap("new");`),
+		chromedp.Poll[chromedp.Void](`links().length === 1 && links()[0] === original && !!original.sheet`),
+		chromedp.Evaluate[chromedp.Void](`swap("new")`),
+		chromedp.Poll[chromedp.Void](`links().length === 1 && links()[0].href.endsWith("?v=new") && links()[0].sheet?.cssRules.length > 0`),
+	); err != nil {
+		t.Fatal(err)
+	}
+	if requests.Load() != 2 {
+		t.Fatalf("got %d replacement requests, want one failure and one retry", requests.Load())
+	}
+}
