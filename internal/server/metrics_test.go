@@ -4,12 +4,12 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"testing"
 
 	"github.com/bitofbytes-io/dined/internal/metrics"
 	"github.com/bitofbytes-io/dined/internal/metrics/metricstest"
+	"github.com/bitofbytes-io/dined/internal/model"
 	"github.com/bitofbytes-io/dined/internal/repository"
 	"github.com/bitofbytes-io/dined/internal/testutil"
 	"github.com/google/uuid"
@@ -57,39 +57,45 @@ func TestRouterCountsPhotoUploads(t *testing.T) {
 	store := repository.NewMemoryStore()
 	people := storePeople(t, store)
 	router, token := newAuthenticatedTestRouter(t, store)
+	saved := createVisit(t, store, model.VisitInput{RestaurantName: "Upload Counter Diner"})
 	success := map[string]string{"result": metrics.ResultSuccess}
 	failure := map[string]string{"result": metrics.ResultFailure}
-	beforeSuccess, beforeFailure := metricstest.Value(t, "dined_uploads_total", success), metricstest.Value(t, "dined_uploads_total", failure)
 
-	form := url.Values{}
-	form.Set("restaurant_name", "Upload Counter Diner")
-	form.Set("visited_at", "2026-05-17T20:50")
-	form.Set("picker_id", people[0].ID.String())
-	form.Set("price_level", "2")
-	form.Set("rating_"+people[0].ID.String(), "8")
-	form.Add("photo_data_uri", testutil.PhotoURI(1))
-	form.Add("photo_data_uri", testutil.PhotoURI(2))
-	if rec := postForm(router, token, "/visits", form); rec.Code != http.StatusSeeOther {
-		t.Fatalf("create visit = %d, want 303: %s", rec.Code, rec.Body.String())
-	}
+	for _, target := range []string{"/visits", "/visits/" + saved.ID.String()} {
+		beforeSuccess := metricstest.Value(t, "dined_uploads_total", success)
+		beforeFailure := metricstest.Value(t, "dined_uploads_total", failure)
+		form := pickForm(people, saved.Restaurant.Name, people[0].ID.String())
+		form.Set("restaurant_id", saved.Restaurant.ID.String())
+		form["photo_data_uri"] = []string{testutil.PhotoURI(1), testutil.PhotoURI(2)}
 
-	form.Set("photo_data_uri", "data:image/png;base64,aGVsbG8=")
-	if rec := postForm(router, token, "/visits", form); rec.Code == http.StatusSeeOther {
-		t.Fatal("create visit with a PNG photo succeeded, want a validation error")
-	}
+		// A malformed query fails ParseForm before any uploads are counted.
+		if rec := postForm(router, token, target+"?bad=%", form); rec.Code != http.StatusBadRequest || rec.Body.String() != "Invalid form\n" {
+			t.Fatalf("%s malformed form = %d: %s", target, rec.Code, rec.Body.String())
+		}
+		if rec := postForm(router, token, target, form); rec.Code != http.StatusSeeOther {
+			t.Fatalf("%s = %d, want 303: %s", target, rec.Code, rec.Body.String())
+		}
 
-	// A photo is a failed upload even when a different field rejects the form.
-	form.Set("photo_data_uri", testutil.PhotoURI(1))
-	form.Set("visited_at", "not-a-date")
-	if rec := postForm(router, token, "/visits", form); rec.Code == http.StatusSeeOther {
-		t.Fatal("create visit with an invalid date succeeded, want a validation error")
-	}
-
-	if got := metricstest.Value(t, "dined_uploads_total", success) - beforeSuccess; got != 2 {
-		t.Fatalf("successful uploads rose by %v, want 2", got)
-	}
-	if got := metricstest.Value(t, "dined_uploads_total", failure) - beforeFailure; got != 2 {
-		t.Fatalf("failed uploads rose by %v, want 2", got)
+		// A photo is a failed upload even when a different field rejects the form.
+		form.Set("photo_data_uri", testutil.PhotoURI(1))
+		reject := func(field, value string, want int) {
+			t.Helper()
+			invalid := form.Clone()
+			invalid.Set(field, value)
+			if rec := postForm(router, token, target, invalid); rec.Code != want {
+				t.Fatalf("%s invalid %s = %d, want %d", target, field, rec.Code, want)
+			}
+		}
+		reject("photo_data_uri", "data:image/png;base64,aGVsbG8=", http.StatusOK)
+		reject("visited_at", "not-a-date", http.StatusOK)
+		reject("picker_id", "invalid", http.StatusBadRequest)
+		reject("picker_id", uuid.NewString(), http.StatusBadRequest)
+		if got := metricstest.Value(t, "dined_uploads_total", success) - beforeSuccess; got != 2 {
+			t.Fatalf("%s successful uploads rose by %v, want 2", target, got)
+		}
+		if got := metricstest.Value(t, "dined_uploads_total", failure) - beforeFailure; got != 4 {
+			t.Fatalf("%s failed uploads rose by %v, want 4", target, got)
+		}
 	}
 }
 

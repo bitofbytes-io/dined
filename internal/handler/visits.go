@@ -189,50 +189,7 @@ func (h *Handler) addLogLookup(data *ui.LogData, r *http.Request, search placeSe
 }
 
 func (h *Handler) CreateVisit(w http.ResponseWriter, r *http.Request) {
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "Invalid form", http.StatusBadRequest)
-		return
-	}
-	uploadResult := metrics.ResultFailure
-	defer countPhotoUploads(r, &uploadResult)
-	input, err := prepareVisitForm(r)
-	if errors.Is(err, errInvalidPicker) {
-		http.Error(w, invalidPickerMessage, http.StatusBadRequest)
-		return
-	}
-	if err != nil {
-		h.renderLogError(w, r, err.Error())
-		return
-	}
-	enrichedInput, err := placesync.EnrichVisitInput(r.Context(), h.places, input)
-	if err != nil {
-		slog.Warn("places details failed", "place_id", input.GooglePlaceID, "error", err)
-	} else {
-		input = enrichedInput
-	}
-	visitID, err := h.store.CreateVisit(r.Context(), input)
-	if errors.Is(err, model.ErrUnknownPicker) {
-		http.Error(w, invalidPickerMessage, http.StatusBadRequest)
-		return
-	}
-	if errors.Is(err, model.ErrAmbiguousRestaurant) {
-		h.renderLogError(w, r, "Several restaurants match this name and address. Select a Google result or enter the Google Place ID.")
-		return
-	}
-	var placeConflict *model.PlaceConflictError
-	if errors.As(err, &placeConflict) {
-		slog.Warn("create visit place conflict", "place_id", input.GooglePlaceID, "error", err)
-		h.renderLogError(w, r, placeConflictMessage(placeConflict))
-		return
-	}
-	if err != nil {
-		slog.Error("create visit", "error", err)
-		h.renderLogError(w, r, saveVisitFailedMessage)
-		return
-	}
-	uploadResult = metrics.ResultSuccess
-	slog.Info("visit created", "visit_id", visitID, "picker_id", pickerLogValue(input.PickerID), "rating_count", len(input.Ratings), "tag_count", len(input.TagIDs), "photo_count", len(input.Photos))
-	http.Redirect(w, r, h.dinesVisitURL(r, *visitID), http.StatusSeeOther) //nolint:gosec // G710: redirect target is a server-relative path with a fixed prefix
+	h.saveVisit(w, r, nil)
 }
 
 func (h *Handler) EditVisitPage(w http.ResponseWriter, r *http.Request) {
@@ -259,6 +216,11 @@ func (h *Handler) UpdateVisit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid visit ID", http.StatusBadRequest)
 		return
 	}
+	h.saveVisit(w, r, &id)
+}
+
+// saveVisit creates a dine when id is nil, otherwise it edits that visit.
+func (h *Handler) saveVisit(w http.ResponseWriter, r *http.Request, id *uuid.UUID) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "Invalid form", http.StatusBadRequest)
 		return
@@ -266,31 +228,60 @@ func (h *Handler) UpdateVisit(w http.ResponseWriter, r *http.Request) {
 	uploadResult := metrics.ResultFailure
 	defer countPhotoUploads(r, &uploadResult)
 	input, err := prepareVisitForm(r)
-	if errors.Is(err, errInvalidPicker) {
-		http.Error(w, invalidPickerMessage, http.StatusBadRequest)
+	if err != nil {
+		switch {
+		case errors.Is(err, errInvalidPicker):
+			http.Error(w, invalidPickerMessage, http.StatusBadRequest)
+		case id == nil:
+			h.renderLogError(w, r, err.Error())
+		default:
+			h.renderVisitEditError(w, r, *id, err.Error())
+		}
 		return
+	}
+
+	visitID, logMessage := id, "visit updated"
+	if id == nil {
+		logMessage = "visit created"
+		if enrichedInput, enrichErr := placesync.EnrichVisitInput(r.Context(), h.places, input); enrichErr != nil {
+			slog.Warn("places details failed", "place_id", input.GooglePlaceID, "error", enrichErr)
+		} else {
+			input = enrichedInput
+		}
+		visitID, err = h.store.CreateVisit(r.Context(), input)
+	} else {
+		if input.RestaurantID == nil {
+			h.renderVisitEditError(w, r, *id, "restaurant is required")
+			return
+		}
+		err = h.store.UpdateVisit(r.Context(), *id, input)
 	}
 	if err != nil {
-		h.renderVisitEditError(w, r, id, err.Error())
-		return
-	}
-	if input.RestaurantID == nil {
-		h.renderVisitEditError(w, r, id, "restaurant is required")
-		return
-	}
-	err = h.store.UpdateVisit(r.Context(), id, input)
-	if errors.Is(err, model.ErrUnknownPicker) {
-		http.Error(w, invalidPickerMessage, http.StatusBadRequest)
-		return
-	}
-	if err != nil {
-		slog.Error("update visit", "visit_id", id, "error", err)
-		h.renderVisitEditError(w, r, id, saveVisitFailedMessage)
+		h.renderVisitSaveError(w, r, id, input.GooglePlaceID, err)
 		return
 	}
 	uploadResult = metrics.ResultSuccess
-	slog.Info("visit updated", "visit_id", id, "picker_id", pickerLogValue(input.PickerID), "rating_count", len(input.Ratings), "tag_count", len(input.TagIDs), "photo_count", len(input.Photos))
-	http.Redirect(w, r, h.dinesVisitURL(r, id), http.StatusSeeOther) //nolint:gosec // G710: redirect target is a server-relative path with a fixed prefix
+	slog.Info(logMessage, "visit_id", *visitID, "picker_id", pickerLogValue(input.PickerID), "rating_count", len(input.Ratings), "tag_count", len(input.TagIDs), "photo_count", len(input.Photos))
+	http.Redirect(w, r, h.dinesVisitURL(r, *visitID), http.StatusSeeOther) //nolint:gosec // G710: redirect target is a server-relative path with a fixed prefix
+}
+
+func (h *Handler) renderVisitSaveError(w http.ResponseWriter, r *http.Request, id *uuid.UUID, placeID string, err error) {
+	var placeConflict *model.PlaceConflictError
+	switch {
+	case errors.Is(err, model.ErrUnknownPicker):
+		http.Error(w, invalidPickerMessage, http.StatusBadRequest)
+	case id != nil:
+		slog.Error("update visit", "visit_id", *id, "error", err)
+		h.renderVisitEditError(w, r, *id, saveVisitFailedMessage)
+	case errors.Is(err, model.ErrAmbiguousRestaurant):
+		h.renderLogError(w, r, "Several restaurants match this name and address. Select a Google result or enter the Google Place ID.")
+	case errors.As(err, &placeConflict):
+		slog.Warn("create visit place conflict", "place_id", placeID, "error", err)
+		h.renderLogError(w, r, placeConflictMessage(placeConflict))
+	default:
+		slog.Error("create visit", "error", err)
+		h.renderLogError(w, r, saveVisitFailedMessage)
+	}
 }
 
 func (h *Handler) DeleteVisit(w http.ResponseWriter, r *http.Request) {
