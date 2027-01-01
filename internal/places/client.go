@@ -118,6 +118,11 @@ func (c *Client) Nearby(ctx context.Context, lat, lng float64) ([]Place, error) 
 	return c.postSearch(ctx, "https://places.googleapis.com/v1/places:searchNearby", body)
 }
 
+func errorBody(res *http.Response) string {
+	data, _ := io.ReadAll(io.LimitReader(res.Body, 2048))
+	return string(data)
+}
+
 // detailsStatusError is a non-success answer from the Place Details endpoint.
 type detailsStatusError struct {
 	status int
@@ -182,8 +187,7 @@ func (c *Client) Details(ctx context.Context, placeID string) (*Place, error) {
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode >= 300 {
-		data, _ := io.ReadAll(io.LimitReader(res.Body, 2048))
-		return nil, &detailsStatusError{status: res.StatusCode, body: string(data)}
+		return nil, &detailsStatusError{status: res.StatusCode, body: errorBody(res)}
 	}
 	var place Place
 	if err := json.NewDecoder(res.Body).Decode(&place); err != nil {
@@ -217,8 +221,7 @@ func (c *Client) StaticMap(ctx context.Context, request StaticMapRequest) (*Stat
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode >= 300 {
-		data, _ := io.ReadAll(io.LimitReader(res.Body, 2048))
-		return nil, fmt.Errorf("google static map status %d: %s", res.StatusCode, string(data))
+		return nil, fmt.Errorf("google static map status %d: %s", res.StatusCode, errorBody(res))
 	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, staticMapMaxBytes+1))
 	if err != nil {
@@ -308,8 +311,7 @@ func (c *Client) postSearch(ctx context.Context, endpoint string, body any) ([]P
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode >= 300 {
-		data, _ := io.ReadAll(io.LimitReader(res.Body, 2048))
-		return nil, fmt.Errorf("google places search status %d: %s", res.StatusCode, string(data))
+		return nil, fmt.Errorf("google places search status %d: %s", res.StatusCode, errorBody(res))
 	}
 	var parsed searchResponse
 	if err := json.NewDecoder(res.Body).Decode(&parsed); err != nil {

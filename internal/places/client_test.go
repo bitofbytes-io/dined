@@ -20,6 +20,29 @@ func TestFieldMasksAreScopedToEndpointShape(t *testing.T) {
 	}
 }
 
+func TestClientLimitsStatusErrorBodies(t *testing.T) {
+	prefix := strings.Repeat("x", 2048)
+	client := testClient(roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return respond(http.StatusMultipleChoices, prefix+"extra", nil), nil
+	}))
+
+	_, err := client.Details(t.Context(), "place-id")
+	var detailsErr *detailsStatusError
+	if !errors.As(err, &detailsErr) || err.Error() != "google places details status 300: "+prefix {
+		t.Errorf("Details error = %T %v", err, err)
+	}
+
+	_, err = client.StaticMap(t.Context(), StaticMapRequest{Markers: []StaticMapMarker{{}}})
+	if err == nil || err.Error() != "google static map status 300: "+prefix {
+		t.Errorf("StaticMap error = %v", err)
+	}
+
+	_, err = client.TextSearch(t.Context(), "pizza")
+	if err == nil || err.Error() != "google places search status 300: "+prefix {
+		t.Errorf("TextSearch error = %v", err)
+	}
+}
+
 func TestStaticMapURLRequiresMarkers(t *testing.T) {
 	if _, err := staticMapURL("api-key", StaticMapRequest{}); err == nil {
 		t.Fatal("expected marker validation error")
